@@ -1,6 +1,5 @@
-
 /* إعدادات Supabase */
-const SUPABASE_URL = "https://sgclvofenoulndanlpcg.supabase.co";
+const SUPABASE_URL = "https://sgclvofeonulndanlpcg.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_T7cUFsqXKav3L90kO5IAJQ_t8OSQZWG";
 
 const OWNER_EMAIL = "najmaldeen5600@gmail.com";
@@ -376,4 +375,3 @@ async function startApp() {
 }
 
 startApp();
-      
