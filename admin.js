@@ -1,5 +1,4 @@
-
-const SUPABASE_URL = "https://sgclvofenoulndanlpcg.supabase.co";
+const SUPABASE_URL = "https://sgclvofeonulndanlpcg.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_T7cUFsqXKav3L90kO5IAJQ_t8OSQZWG";
 const BUCKET = "technician-photos";
 
@@ -222,4 +221,3 @@ $("logoutBtn").addEventListener("click", async () => {
     showLogin();
   }
 })();
-         
