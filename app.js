@@ -183,25 +183,29 @@ function render() {
     card.className = "worker";
 
     const photo = w.photoUrl
-      ? `<img src="${esc(w.photoUrl)}" alt="صورة ${esc(w.name)}" style="width:100%;max-height:220px;object-fit:cover;border-radius:12px;margin-bottom:12px">`
-      : "";
+      ? `<div class="worker-photo"><img src="${esc(w.photoUrl)}" alt="أعمال ${esc(w.name)}" loading="lazy" decoding="async"></div>`
+      : `<div class="worker-avatar" aria-hidden="true">${esc(String(w.name || "ف").trim().charAt(0) || "ف")}</div>`;
 
     card.innerHTML = `
-      ${photo}
-      <h3>${esc(w.name)}</h3>
-      <div class="muted">
-        ${esc(w.city || "")}
-        ${ar ? " · " + esc(ar) : ""}
+      <div class="worker-top">
+        ${photo}
+        <div class="worker-identity">
+          <span class="verified-label"><i aria-hidden="true">✓</i> مدرج في الدليل</span>
+          <h3>${esc(w.name)}</h3>
+          <div class="muted worker-location">${ar ? "⌖ " + esc(ar) : esc(w.city || "")}</div>
+        </div>
       </div>
-      <p>${esc(w.description || "للتواصل والاستفسار عن الخدمة مباشرة.")}</p>
+      <p class="worker-description">${esc(w.description || "للتواصل والاستفسار عن الخدمة مباشرة.")}</p>
       <div class="tags">
         ${cs.map(c => `<span>${esc(c)}</span>`).join("")}
       </div>
-      ${phone ? `<a href="tel:${esc(phone)}">اتصال</a>` : ""}
-      ${whatsapp ? `
-        <a class="alt" target="_blank" rel="noopener"
-           href="https://wa.me/${esc(whatsapp)}">واتساب</a>
-      ` : ""}
+      <div class="worker-actions">
+        ${phone ? `<a href="tel:${esc(phone)}">اتصال</a>` : ""}
+        ${whatsapp ? `
+          <a class="alt" target="_blank" rel="noopener noreferrer"
+             href="https://wa.me/${esc(whatsapp)}">واتساب</a>
+        ` : ""}
+      </div>
     `;
 
     container.appendChild(card);
