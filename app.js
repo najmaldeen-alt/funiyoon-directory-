@@ -36,7 +36,7 @@ function loadSupabaseLibrary() {
 
     const script = document.createElement("script");
     script.src =
-      "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+      "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0";
 
     script.onload = resolve;
     script.onerror = () =>
@@ -255,6 +255,8 @@ async function submitApplication(event) {
   if (button) button.disabled = true;
   status.textContent = "جارٍ إرسال طلبك، يرجى الانتظار...";
 
+  const uploadedPaths = [];
+
   try {
     const applicationId = crypto.randomUUID();
     const photosInput = form.querySelector('input[type="file"]');
@@ -296,6 +298,7 @@ async function submitApplication(event) {
       if (uploadError) throw uploadError;
 
       photoPaths.push(path);
+      uploadedPaths.push(path);
     }
 
     /* حفظ الطلب بحالة انتظار المراجعة */
@@ -321,6 +324,10 @@ async function submitApplication(event) {
     form.reset();
 
   } catch (error) {
+    if (uploadedPaths.length) {
+      const { error: cleanupError } = await supabaseClient.storage.from(BUCKET).remove(uploadedPaths);
+      if (cleanupError) console.error("تعذر تنظيف الصور غير المرتبطة بطلب:", cleanupError);
+    }
     console.error("خطأ إرسال الطلب:", error);
 
     status.textContent =
