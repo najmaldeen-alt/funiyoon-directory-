@@ -219,3 +219,12 @@ footer{background:#082f25}
   .categories{grid-template-columns:repeat(2,minmax(0,1fr))}
   .trust-grid b{min-width:105px}
 }
+
+/* أيقونات التخصصات المتجهية */
+.category b{display:grid;place-items:center}
+.category b svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.category>span{display:block;font-weight:800}
+@media(max-width:650px){
+  .category b{width:46px;height:46px}
+  .category b svg{width:24px;height:24px}
+}
