@@ -255,6 +255,9 @@ async function submitApplication(event) {
   if (button) button.disabled = true;
   status.textContent = "جارٍ إرسال طلبك، يرجى الانتظار...";
 
+  const photoPaths = [];
+  let applicationSaved = false;
+
   try {
     const applicationId = crypto.randomUUID();
     const photosInput = form.querySelector('input[type="file"]');
@@ -264,18 +267,18 @@ async function submitApplication(event) {
       throw new Error("يمكنك اختيار 6 صور كحد أقصى.");
     }
 
-    const photoPaths = [];
-
-    /* رفع الصور إلى المجلد الخاص */
+    // التحقق من جميع الصور قبل بدء أي رفع إلى التخزين.
     for (const file of files) {
       if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
         throw new Error("الصور المقبولة هي JPG وPNG وWEBP فقط.");
       }
-
-      if (file.size > 5 * 1024 * 1024) {
-        throw new Error("حجم الصورة الواحدة يجب ألا يتجاوز 5 ميجابايت.");
+      if (!file.size || file.size > 5 * 1024 * 1024) {
+        throw new Error("حجم الصورة يجب أن يكون أكبر من صفر وألا يتجاوز 5 ميجابايت.");
       }
+    }
 
+    /* رفع الصور إلى المجلد الخاص */
+    for (const file of files) {
       const extension = file.type === "image/png"
         ? "png"
         : file.type === "image/webp"
@@ -314,6 +317,7 @@ async function submitApplication(event) {
       });
 
     if (insertError) throw insertError;
+    applicationSaved = true;
 
     status.textContent =
       "تم استلام طلبك بنجاح. سيظهر في الدليل بعد مراجعة المسؤول والموافقة عليه.";
@@ -322,6 +326,17 @@ async function submitApplication(event) {
 
   } catch (error) {
     console.error("خطأ إرسال الطلب:", error);
+
+    // تنظيف الصور التي رُفعت إذا لم يكتمل حفظ الطلب.
+    if (!applicationSaved && photoPaths.length) {
+      const { error: cleanupError } = await supabaseClient
+        .storage
+        .from(BUCKET)
+        .remove(photoPaths);
+      if (cleanupError) {
+        console.error("تعذر تنظيف الصور المؤقتة:", cleanupError);
+      }
+    }
 
     status.textContent =
       "تعذر إرسال الطلب: " + (error.message || "حدث خطأ غير معروف.");
