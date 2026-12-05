@@ -6,19 +6,35 @@ const OWNER_EMAIL = "najmaldeen5600@gmail.com";
 const BUCKET = "technician-photos";
 
 const categories = [
-  ["كهرباء", "⚡"],
-  ["سباكة", "🚰"],
-  ["تكييف وتبريد", "❄️"],
-  ["نجارة", "🪚"],
-  ["دهانات", "🖌️"],
-  ["حدادة", "🔩"],
-  ["أجهزة منزلية", "🧰"],
-  ["تنظيف", "🧹"],
-  ["نقل عفش", "🚚"],
-  ["بناء وترميم", "🧱"],
-  ["ستائر وديكور", "🪟"],
-  ["أخرى", "🛠️"]
+  ["كهرباء", "bolt"],
+  ["سباكة", "pipe"],
+  ["تكييف وتبريد", "snow"],
+  ["نجارة", "hammer"],
+  ["دهانات", "brush"],
+  ["حدادة", "anvil"],
+  ["أجهزة منزلية", "home"],
+  ["تنظيف", "sparkle"],
+  ["نقل عفش", "truck"],
+  ["بناء وترميم", "bricks"],
+  ["ستائر وديكور", "window"],
+  ["أخرى", "tools"]
 ];
+
+/* أيقونات SVG محلية خفيفة بدل الرموز التعبيرية */
+const categoryIcons = {
+  bolt: '<path d="M13 2 4 14h6l-1 8 11-13h-7l1-7Z"/>',
+  pipe: '<path d="M4 4v6a4 4 0 0 0 4 4h8a4 4 0 0 1 4 4v4M2 4h4M2 2v4M18 18h4M18 16v4"/>',
+  snow: '<path d="M12 2v20M4 7l16 10M4 17 20 7M8 3l4 3 4-3M8 21l4-3 4 3M3 10l1-3 4 0M16 17l4 0 1-3M3 14l1 3 4 0M16 7l4 0 1 3"/>',
+  hammer: '<path d="m14 5 5 5M12 7l5-5 5 5-5 5M3 21l11-11M5 15l4 4"/>',
+  brush: '<path d="m14 4 6 6M3 21c4 0 6-2 6-5l10-10-4-4L5 12c-3 0-5 3-2 9Z"/>',
+  anvil: '<path d="M3 8h18l-3 5h-5l-2 5h6v3H6v-3h2l2-5H5L3 8ZM8 4h8l2 4H6l2-4Z"/>',
+  home: '<path d="m3 11 9-8 9 8v10h-6v-6H9v6H3V11Z"/><path d="M17 4h3v4"/>',
+  sparkle: '<path d="m12 2 2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2L12 2ZM19 15l1.2 2.8L23 19l-2.8 1.2L19 23l-1.2-2.8L15 19l2.8-1.2L19 15Z"/>',
+  truck: '<path d="M2 5h12v12H2zM14 9h5l3 4v4h-8z"/><circle cx="7" cy="19" r="2"/><circle cx="18" cy="19" r="2"/>',
+  bricks: '<path d="M3 4h8v5H3zM13 4h8v5h-8zM3 11h5v5H3zM10 11h11v5H10zM3 18h8v3H3zM13 18h8v3h-8z"/>',
+  window: '<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M12 3v18M3 12h18"/>',
+  tools: '<path d="m14 6 4-4 4 4-4 4M3 21l11-11M5 5l5 5M3 7l4-4 5 5-4 4M14 14l7 7"/>'
+};
 
 const $ = id => document.getElementById(id);
 
@@ -95,7 +111,7 @@ function setupCategories() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "category";
-    button.innerHTML = `<b>${icon}</b>${esc(name)}`;
+    button.innerHTML = `<b><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${categoryIcons[icon]}</svg></b><span>${esc(name)}</span>`;
 
     button.onclick = () => {
       chosen = chosen === name ? "" : name;
