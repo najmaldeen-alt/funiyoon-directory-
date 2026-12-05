@@ -79,3 +79,27 @@ button:disabled {
   color: #147451;
   font-weight: 700;
 }
+
+/* تحسينات لوحة الإدارة */
+.admin-wrap{max-width:1050px}
+.admin-box{box-shadow:0 8px 28px #183d2a0b}
+.admin-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
+.admin-stats>div{background:#f0f7f2;border:1px solid #dfede3;border-radius:12px;padding:12px;text-align:center}
+.admin-stats b{display:block;font-size:25px;color:#147451}
+.admin-stats span{font-size:12px;color:#64776b}
+.admin-search{display:block;font-weight:700;margin:16px 0}
+.admin-search input{width:100%;padding:12px;border:1px solid #dfe9e3;border-radius:9px;font:15px Tajawal;margin-top:6px}
+.admin-filters,.admin-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.admin-filters .filter{font-size:13px;padding:9px 13px;background:#edf5ef;color:#315b45}
+.admin-filters .filter.active{background:#147451;color:white}
+.request{box-shadow:0 5px 18px #183d2a08}
+.request-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.request-head h3{margin:0}
+.status-pill{font-size:12px;border-radius:30px;padding:4px 10px;background:#eef2ef;color:#52645a}
+.status-pill.approved{background:#e2f4e8;color:#176b3c}
+.status-pill.rejected{background:#fceaea;color:#a12e2e}
+.status-pill.pending{background:#fff4d9;color:#805b12}
+.request-images{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.actions .restore{background:#315d83;color:white}
+.admin-empty{text-align:center;padding:30px;background:white;border-radius:12px;color:#718078}
+@media(max-width:600px){.admin-stats{gap:6px}.admin-stats>div{padding:8px 4px}.admin-stats b{font-size:20px}.admin-filters .filter{flex:1 1 42%}.request{padding:14px}}
