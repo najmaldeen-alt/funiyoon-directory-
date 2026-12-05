@@ -105,71 +105,54 @@ async function getImages(paths) {
   return urls.join("");
 }
 
-/* عرض الطلبات */
+/* عرض الطلبات مع تحكم بالحالات والبحث */
+let currentFilter = "pending";
+
 async function loadRequests() {
-  $("adminStatus").textContent = "جارٍ تحميل الطلبات...";
+  $("adminStatus").textContent = "جارٍ تحميل السجلات...";
   $("requests").innerHTML = "";
-
-  const { data, error } = await client
-    .from("technician_applications")
-    .select("*")
-    .eq("status", "pending")
-    .order("created_at", { ascending: false });
-
+  let query = client.from("technician_applications").select("*").order("created_at", { ascending: false });
+  if (currentFilter !== "all") query = query.eq("status", currentFilter);
+  const { data, error } = await query;
   if (error) {
-    $("adminStatus").textContent =
-      "تعذر تحميل الطلبات: " + error.message;
+    $("adminStatus").textContent = "تعذر تحميل السجلات: " + error.message;
     return;
   }
-
-  if (!data || !data.length) {
-    $("adminStatus").textContent = "لا توجد طلبات حتى الآن.";
+  const rows = data || [];
+  const term = ($("adminSearch")?.value || "").trim().toLowerCase();
+  const filtered = rows.filter(item => [
+    item.name, item.phone, item.city, item.description,
+    ...(Array.isArray(item.areas) ? item.areas : []),
+    ...(Array.isArray(item.categories) ? item.categories : [])
+  ].join(" ").toLowerCase().includes(term));
+  if ($("pendingCount")) $("pendingCount").textContent = currentFilter === "pending" ? rows.length : "—";
+  if ($("approvedCount")) $("approvedCount").textContent = currentFilter === "approved" ? rows.length : "—";
+  if ($("rejectedCount")) $("rejectedCount").textContent = currentFilter === "rejected" ? rows.length : "—";
+  $("adminStatus").textContent = "السجلات المعروضة: " + filtered.length + " من " + rows.length;
+  if (!filtered.length) {
+    $("requests").innerHTML = '<div class="admin-empty">لا توجد سجلات تطابق هذا العرض.</div>';
     return;
   }
-
-  $("adminStatus").textContent =
-    "عدد الطلبات: " + data.length;
-
-  for (const item of data) {
+  for (const item of filtered) {
     const card = document.createElement("article");
     card.className = "request";
-
     const images = await getImages(item.photos);
-
-    const areas = Array.isArray(item.areas)
-      ? item.areas.join("، ")
-      : "";
-
-    const categories = Array.isArray(item.categories)
-      ? item.categories.join("، ")
-      : "";
-
-    const statusText = {
-      pending: "قيد المراجعة",
-      approved: "تمت الموافقة",
-      rejected: "مرفوض"
-    }[item.status] || item.status;
-
+    const areas = Array.isArray(item.areas) ? item.areas.join("، ") : "";
+    const categories = Array.isArray(item.categories) ? item.categories.join("، ") : "";
+    const labels = { pending: "قيد المراجعة", approved: "مقبول ومنشور", rejected: "مرفوض" };
+    const actions = item.status === "pending"
+      ? '<button class="approve" type="button" data-status="approved">موافقة ونشر</button><button class="reject" type="button" data-status="rejected">رفض الطلب</button>'
+      : '<button class="restore" type="button" data-status="pending">إرجاع إلى المراجعة</button>';
     card.innerHTML = `
-      <h3>${esc(item.name)}</h3>
+      <div class="request-head"><h3>${esc(item.name)}</h3><span class="status-pill ${esc(item.status)}">${esc(labels[item.status] || item.status || "غير معروف")}</span></div>
       <p><b>الهاتف:</b> ${esc(item.phone)}</p>
       <p><b>المدينة والأحياء:</b> ${esc(item.city)} - ${esc(areas)}</p>
       <p><b>التخصصات:</b> ${esc(categories)}</p>
       <p><b>الوصف:</b> ${esc(item.description)}</p>
-      <p><b>الحالة:</b> ${esc(statusText)}</p>
-      <div>${images}</div>
-      <div class="actions">
-        <button class="approve" type="button">موافقة</button>
-        <button class="reject" type="button">رفض</button>
-      </div>
-    `;
-
-    card.querySelector(".approve").onclick = () =>
-      updateStatus(item.id, "approved");
-
-    card.querySelector(".reject").onclick = () =>
-      updateStatus(item.id, "rejected");
-
+      <div class="request-images">${images}</div><div class="actions">${actions}</div>`;
+    card.querySelectorAll("[data-status]").forEach(button => {
+      button.onclick = () => updateStatus(item.id, button.dataset.status);
+    });
     $("requests").appendChild(card);
   }
 }
@@ -204,6 +187,12 @@ async function updateStatus(id, status) {
 
 /* تحديث الطلبات */
 $("refreshBtn").addEventListener("click", loadRequests);
+$("adminSearch")?.addEventListener("input", loadRequests);
+document.querySelectorAll("[data-filter]").forEach(button => button.addEventListener("click", () => {
+  currentFilter = button.dataset.filter;
+  document.querySelectorAll("[data-filter]").forEach(x => x.classList.toggle("active", x === button));
+  loadRequests();
+}));
 
 /* تسجيل الخروج */
 $("logoutBtn").addEventListener("click", async () => {
