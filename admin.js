@@ -111,23 +111,23 @@ let currentFilter = "pending";
 async function loadRequests() {
   $("adminStatus").textContent = "جارٍ تحميل السجلات...";
   $("requests").innerHTML = "";
-  let query = client.from("technician_applications").select("*").order("created_at", { ascending: false });
-  if (currentFilter !== "all") query = query.eq("status", currentFilter);
-  const { data, error } = await query;
+  const { data, error } = await client.from("technician_applications").select("*").order("created_at", { ascending: false });
   if (error) {
     $("adminStatus").textContent = "تعذر تحميل السجلات: " + error.message;
     return;
   }
   const rows = data || [];
   const term = ($("adminSearch")?.value || "").trim().toLowerCase();
-  const filtered = rows.filter(item => [
+  const counts = { pending: 0, approved: 0, rejected: 0 };
+  rows.forEach(item => { if (counts[item.status] !== undefined) counts[item.status]++; });
+  if ($("pendingCount")) $("pendingCount").textContent = counts.pending;
+  if ($("approvedCount")) $("approvedCount").textContent = counts.approved;
+  if ($("rejectedCount")) $("rejectedCount").textContent = counts.rejected;
+  const filtered = rows.filter(item => (currentFilter === "all" || item.status === currentFilter) && [
     item.name, item.phone, item.city, item.description,
     ...(Array.isArray(item.areas) ? item.areas : []),
     ...(Array.isArray(item.categories) ? item.categories : [])
   ].join(" ").toLowerCase().includes(term));
-  if ($("pendingCount")) $("pendingCount").textContent = currentFilter === "pending" ? rows.length : "—";
-  if ($("approvedCount")) $("approvedCount").textContent = currentFilter === "approved" ? rows.length : "—";
-  if ($("rejectedCount")) $("rejectedCount").textContent = currentFilter === "rejected" ? rows.length : "—";
   $("adminStatus").textContent = "السجلات المعروضة: " + filtered.length + " من " + rows.length;
   if (!filtered.length) {
     $("requests").innerHTML = '<div class="admin-empty">لا توجد سجلات تطابق هذا العرض.</div>';
