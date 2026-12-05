@@ -228,3 +228,26 @@ footer{background:#082f25}
   .category b{width:46px;height:46px}
   .category b svg{width:24px;height:24px}
 }
+
+/* بطاقات الفنيين: عرض واضح دون تقييمات أو بيانات غير موثقة */
+.worker{display:flex;flex-direction:column;gap:13px;min-height:100%}
+.worker-top{display:flex;align-items:center;gap:13px;min-width:0}
+.worker-photo,.worker-avatar{width:76px;height:76px;flex:0 0 76px;border-radius:17px;overflow:hidden;background:linear-gradient(145deg,#e2f2e7,#f4f8f4);display:grid;place-items:center}
+.worker-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.worker-avatar{font-size:31px;font-weight:800;color:var(--green);border:1px solid #dfede3}
+.worker-identity{min-width:0}
+.worker-identity h3{font-size:18px;line-height:1.4;overflow-wrap:anywhere;margin:5px 0 2px}
+.verified-label{display:inline-flex;align-items:center;gap:5px;color:#26734f;font-size:11px;font-weight:800}
+.verified-label i{font-style:normal;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#e5f4e9}
+.worker-location{line-height:1.6;overflow-wrap:anywhere}
+.worker-description{margin:0!important;line-height:1.8;overflow-wrap:anywhere}
+.worker .tags{display:flex;flex-wrap:wrap;gap:5px}
+.worker .tags span{margin:0}
+.worker-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:4px}
+.worker-actions a{margin:0;min-width:92px;min-height:40px}
+.worker-actions a.alt{background:#e9f5ed;color:#17664c}
+@media(max-width:650px){
+ .worker-top{gap:11px}
+ .worker-photo,.worker-avatar{width:66px;height:66px;flex-basis:66px;border-radius:15px}
+ .worker{gap:11px}
+}
