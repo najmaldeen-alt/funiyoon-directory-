@@ -51,17 +51,33 @@
 
   <section id="dashboard" hidden>
     <div class="admin-box">
-      <h2>طلبات الفنيين</h2>
-      <button class="btn" id="refreshBtn" type="button">تحديث الطلبات</button>
-      <button class="btn light" id="logoutBtn" type="button">تسجيل الخروج</button>
-      <p id="adminStatus" role="status"></p>
+      <h2>مركز إدارة الفنيين</h2>
+      <div class="admin-stats">
+        <div><b id="pendingCount">—</b><span>طلبات معلقة</span></div>
+        <div><b id="approvedCount">—</b><span>مقبولون</span></div>
+        <div><b id="rejectedCount">—</b><span>مرفوضون</span></div>
+      </div>
+      <label class="admin-search">بحث بالاسم أو الهاتف أو المدينة أو التخصص
+        <input id="adminSearch" type="search" placeholder="اكتب كلمة للبحث">
+      </label>
+      <div class="admin-filters">
+        <button class="btn filter active" data-filter="pending" type="button">طلبات جديدة</button>
+        <button class="btn filter" data-filter="approved" type="button">المقبولون</button>
+        <button class="btn filter" data-filter="rejected" type="button">المرفوضون</button>
+        <button class="btn filter" data-filter="all" type="button">كل السجلات</button>
+      </div>
+      <div class="admin-toolbar">
+        <button class="btn light" id="refreshBtn" type="button">تحديث</button>
+        <button class="btn light" id="logoutBtn" type="button">تسجيل الخروج</button>
+      </div>
+      <p id="adminStatus" role="status" aria-live="polite"></p>
     </div>
 
     <div id="requests"></div>
   </section>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0"></script>
 <script src="admin.js"></script>
 </body>
       </html>
