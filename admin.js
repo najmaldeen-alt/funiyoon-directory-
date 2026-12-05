@@ -113,6 +113,7 @@ async function loadRequests() {
   const { data, error } = await client
     .from("technician_applications")
     .select("*")
+    .eq("status", "pending")
     .order("created_at", { ascending: false });
 
   if (error) {
