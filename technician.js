@@ -209,20 +209,30 @@ $("logoutBtn").addEventListener("click",async()=>{
 $("applicationForm").addEventListener("submit",async e=>{
   e.preventDefault(); const form=e.currentTarget; setBusy(form,true);
   message("dashboardMessage","جارٍ رفع الصور وإرسال الطلب...");
+  let uploadedPaths=[];
+  let applicationSaved=false;
   try {
     const data=readForm(form);
     const files=Array.from(form.elements.photos.files||[]);
     const previousPhotos=currentProfile?.photos||[];
     if(previousPhotos.length+files.length>6) throw new Error("إجمالي الصور لا يمكن أن يتجاوز 6 صور.");
-    const photos=[...previousPhotos,...await uploadPhotos(files,currentUser.id)];
+    uploadedPaths=await uploadPhotos(files,currentUser.id);
+    const photos=[...previousPhotos,...uploadedPaths];
     const {error}=await client.from("technician_applications").insert({
       ...data,user_id:currentUser.id,photos,status:"pending"
     });
     if(error) throw error;
+    applicationSaved=true;
     form.reset(); form.classList.add("account-hidden");
     message("accountState","تم استلام طلبك بنجاح وهو الآن قيد المراجعة.");
     message("dashboardMessage","سيظهر ملفك في الدليل بعد موافقة الإدارة.");
-  } catch(err) { message("dashboardMessage","تعذر إرسال الطلب: "+(err.message||"حدث خطأ."),true); }
+  } catch(err) {
+    if(!applicationSaved && uploadedPaths.length) {
+      const {error:cleanupError}=await client.storage.from(BUCKET).remove(uploadedPaths);
+      if(cleanupError) console.error("تعذر تنظيف الصور بعد فشل إرسال الطلب:",cleanupError);
+    }
+    message("dashboardMessage","تعذر إرسال الطلب: "+(err.message||"حدث خطأ."),true);
+  }
   finally { setBusy(form,false); }
 });
 $("profileForm").addEventListener("submit",async e=>{
@@ -237,7 +247,13 @@ $("profileForm").addEventListener("submit",async e=>{
     const {error}=await client.from("technician_profiles").update({
       ...data,photos:[...oldPhotos,...newPhotos],updated_at:new Date().toISOString()
     }).eq("id",currentProfile.id);
-    if(error) throw error;
+    if(error) {
+      if(newPhotos.length) {
+        const {error:cleanupError}=await client.storage.from(BUCKET).remove(newPhotos);
+        if(cleanupError) console.error("تعذر تنظيف الصور بعد فشل تحديث الملف:",cleanupError);
+      }
+      throw error;
+    }
     currentProfile={...currentProfile,...data,photos:[...oldPhotos,...newPhotos]};
     form.elements.photos.value="";
     message("dashboardMessage","تم حفظ ملفك وتحديث بياناته بنجاح.");
