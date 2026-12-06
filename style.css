@@ -283,3 +283,15 @@ footer{background:#082f25}
 .account-notification .btn{font-size:12px;padding:7px 11px;min-height:34px}
 .actions .delete-request{background:#fff0f0;color:#9d2929;border:1px solid #f0caca}
 .actions button:disabled{opacity:.55;cursor:wait}
+
+.report-worker{border:1px solid #e3eae5;background:#fff;color:#64756b;border-radius:9px;padding:8px 12px;font:700 12px Tajawal;cursor:pointer;min-height:40px}
+.report-dialog{width:min(520px,calc(100% - 24px));max-height:90vh;overflow:auto;border:0;border-radius:18px;padding:22px;box-shadow:0 18px 70px #172b2033}
+.report-dialog::backdrop{background:#10231bb3;backdrop-filter:blur(2px)}
+.report-dialog form{display:grid;gap:12px}
+.report-dialog-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.report-dialog h2{margin:5px 0 0;font-size:22px}
+.report-dialog label{display:block;font-weight:700;color:#52675a;font-size:13px}
+.report-dialog input,.report-dialog select,.report-dialog textarea{display:block;width:100%;margin-top:6px;border:1px solid #dce7df;border-radius:10px;padding:11px;font:15px Tajawal;background:#fff}
+.report-close{border:0;background:#f2f6f3;color:#52675a;width:36px;height:36px;border-radius:50%;font-size:24px;cursor:pointer}
+.report-honeypot{position:absolute!important;right:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
+#reportStatus{font-size:13px;color:#176b50;line-height:1.7;margin:0}
