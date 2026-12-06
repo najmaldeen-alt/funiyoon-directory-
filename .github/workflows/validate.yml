@@ -1,0 +1,31 @@
+name: Validate website scripts
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check admin.js
+          node --check technician.js
+      - name: Check required website files
+        run: |
+          test -s index.html
+          test -s admin.html
+          test -s technician.html
+          test -s style.css
+          test -s robots.txt
+          test -s sitemap.xml
