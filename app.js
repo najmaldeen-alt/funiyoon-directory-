@@ -223,9 +223,9 @@ function render() {
 /* جلب الطلبات التي وافق عليها المسؤول */
 async function loadWorkers() {
   const { data, error } = await supabaseClient
-    .from("technician_applications")
+    .from("technician_profiles")
     .select("id,name,phone,city,areas,categories,description,photos")
-    .eq("status", "approved")
+    .eq("is_published", true)
     .order("created_at", { ascending: false });
 
   if (error) {
