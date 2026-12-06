@@ -119,12 +119,13 @@ async function loadAccount(user) {
   await loadNotifications(user.id);
   const [profileResult, appResult]=await Promise.all([
     client.from("technician_profiles").select("*").eq("user_id",user.id).maybeSingle(),
-    client.from("technician_applications").select("id,status,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1)
+    client.from("technician_applications").select("id,status,created_at,name,phone,city,areas,categories,description,photos").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1)
   ]);
   if(profileResult.error) throw profileResult.error;
   if(appResult.error) throw appResult.error;
   currentProfile=profileResult.data;
-  if(currentProfile) {
+  const latest=(appResult.data||[])[0];
+  if(currentProfile?.is_published) {
     const form=$("profileForm");
     for(const key of ["name","phone","city","description"]) form.elements[key].value=currentProfile[key]||"";
     form.elements.areas.value=(currentProfile.areas||[]).join("، ");
@@ -136,12 +137,20 @@ async function loadAccount(user) {
   }
   $("profileForm").classList.add("account-hidden");
   $("applicationForm").classList.remove("account-hidden");
-  const latest=(appResult.data||[])[0];
+  const source=currentProfile||latest;
+  if(source) {
+    const form=$("applicationForm");
+    for(const key of ["name","phone","city","description"]) form.elements[key].value=source[key]||"";
+    form.elements.areas.value=(source.areas||[]).join("، ");
+    form.elements.categories.value=(source.categories||[]).join("، ");
+  }
   if(latest && latest.status==="pending") {
     $("applicationForm").classList.add("account-hidden");
     message("accountState","طلبك قيد المراجعة. ستتمكن من إدارة ملفك بعد موافقة الإدارة.");
   } else if(latest && latest.status==="rejected") {
-    message("accountState","لم تتم الموافقة على طلبك السابق. يمكنك تعديل بياناتك وإرسال طلب جديد.");
+    message("accountState","لم تتم الموافقة على طلبك السابق. راجع بياناتك ثم أرسل طلبًا جديدًا.");
+  } else if(currentProfile && !currentProfile.is_published) {
+    message("accountState","ملفك غير منشور حاليًا. يمكنك تحديث بياناتك وإرسالها للمراجعة من جديد.");
   } else {
     message("accountState","أكمل بياناتك المهنية لإرسال طلب الانضمام.");
   }
@@ -203,7 +212,9 @@ $("applicationForm").addEventListener("submit",async e=>{
   try {
     const data=readForm(form);
     const files=Array.from(form.elements.photos.files||[]);
-    const photos=await uploadPhotos(files,currentUser.id);
+    const previousPhotos=currentProfile?.photos||[];
+    if(previousPhotos.length+files.length>6) throw new Error("إجمالي الصور لا يمكن أن يتجاوز 6 صور.");
+    const photos=[...previousPhotos,...await uploadPhotos(files,currentUser.id)];
     const {error}=await client.from("technician_applications").insert({
       ...data,user_id:currentUser.id,photos,status:"pending"
     });
