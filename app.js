@@ -177,7 +177,14 @@ function render() {
     const cs = Array.isArray(w.categories) ? w.categories : [];
     const ar = Array.isArray(w.areas) ? w.areas.join("، ") : "";
     const phone = String(w.phone || "").replace(/[^\d+]/g, "");
-    const whatsapp = phone.replace(/\D/g, "");
+    const digits = phone.replace(/\D/g, "");
+    const whatsapp = digits.startsWith("966")
+      ? digits
+      : digits.startsWith("05") && digits.length === 10
+        ? "966" + digits.slice(1)
+        : digits.startsWith("5") && digits.length === 9
+          ? "966" + digits
+          : digits;
 
     const card = document.createElement("article");
     card.className = "worker";
