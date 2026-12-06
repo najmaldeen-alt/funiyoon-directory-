@@ -1,0 +1,187 @@
+const SUPABASE_URL = "https://sgclvofeonulndanlpcg.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_T7cUFsqXKav3L90kO5IAJQ_t8OSQZWG";
+const BUCKET = "technician-photos";
+const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = id => document.getElementById(id);
+let currentUser = null;
+let currentProfile = null;
+
+function message(id, text, isError=false) {
+  const el=$(id); if(!el) return;
+  el.textContent=text;
+  el.classList.toggle("error",isError);
+}
+function split(value) {
+  return String(value||"").split(/[,،\n]/).map(x=>x.trim()).filter(Boolean);
+}
+function toggleAuth(mode) {
+  $("signupForm").classList.toggle("account-hidden",mode!=="signup");
+  $("loginForm").classList.toggle("account-hidden",mode!=="login");
+  $("showSignup").classList.toggle("active",mode==="signup");
+  $("showLogin").classList.toggle("active",mode==="login");
+  message("authMessage","");
+}
+function setBusy(form,busy) {
+  const button=form.querySelector('button[type="submit"]');
+  if(button) button.disabled=busy;
+}
+function showDashboard(user) {
+  currentUser=user;
+  $("authPanel").classList.add("account-hidden");
+  $("dashboard").classList.remove("account-hidden");
+  $("accountEmail").textContent=user.email||"";
+}
+async function uploadPhotos(files,userId) {
+  if(files.length>6) throw new Error("يمكنك إضافة 6 صور كحد أقصى.");
+  const paths=[];
+  for(const file of files) {
+    if(!["image/jpeg","image/png","image/webp"].includes(file.type))
+      throw new Error("الصور المقبولة JPG وPNG وWEBP فقط.");
+    if(!file.size || file.size>5*1024*1024)
+      throw new Error("حجم كل صورة يجب ألا يتجاوز 5 ميجابايت.");
+  }
+  for(const file of files) {
+    const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
+    const path="technicians/"+userId+"/"+crypto.randomUUID()+"."+ext;
+    const {error}=await client.storage.from(BUCKET).upload(path,file,{contentType:file.type,upsert:false});
+    if(error) throw error;
+    paths.push(path);
+  }
+  return paths;
+}
+function readForm(form) {
+  const fd=new FormData(form);
+  const data={
+    name:String(fd.get("name")||"").trim(),
+    phone:String(fd.get("phone")||"").trim(),
+    city:String(fd.get("city")||"").trim(),
+    areas:split(fd.get("areas")),
+    categories:split(fd.get("categories")),
+    description:String(fd.get("description")||"").trim()
+  };
+  if(!data.name||!data.phone||!data.city||!data.areas.length||!data.categories.length)
+    throw new Error("يرجى إكمال الاسم والهاتف والمدينة والأحياء والتخصصات.");
+  return data;
+}
+async function loadAccount(user) {
+  showDashboard(user);
+  message("accountState","جارٍ تحميل ملفك...");
+  const [profileResult, appResult]=await Promise.all([
+    client.from("technician_profiles").select("*").eq("user_id",user.id).maybeSingle(),
+    client.from("technician_applications").select("id,status,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1)
+  ]);
+  if(profileResult.error) throw profileResult.error;
+  if(appResult.error) throw appResult.error;
+  currentProfile=profileResult.data;
+  if(currentProfile) {
+    const form=$("profileForm");
+    for(const key of ["name","phone","city","description"]) form.elements[key].value=currentProfile[key]||"";
+    form.elements.areas.value=(currentProfile.areas||[]).join("، ");
+    form.elements.categories.value=(currentProfile.categories||[]).join("، ");
+    $("profileForm").classList.remove("account-hidden");
+    $("applicationForm").classList.add("account-hidden");
+    message("accountState","ملفك المهني منشور ويمكنك تحديثه.");
+    return;
+  }
+  $("profileForm").classList.add("account-hidden");
+  $("applicationForm").classList.remove("account-hidden");
+  const latest=(appResult.data||[])[0];
+  if(latest && latest.status==="pending") {
+    $("applicationForm").classList.add("account-hidden");
+    message("accountState","طلبك قيد المراجعة. ستتمكن من إدارة ملفك بعد موافقة الإدارة.");
+  } else if(latest && latest.status==="rejected") {
+    message("accountState","لم تتم الموافقة على طلبك السابق. يمكنك تعديل بياناتك وإرسال طلب جديد.");
+  } else {
+    message("accountState","أكمل بياناتك المهنية لإرسال طلب الانضمام.");
+  }
+}
+$("showSignup").addEventListener("click",()=>toggleAuth("signup"));
+$("showLogin").addEventListener("click",()=>toggleAuth("login"));
+
+$("signupForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const form=e.currentTarget; setBusy(form,true); message("authMessage","جارٍ إنشاء الحساب...");
+  const email=$("signupEmail").value.trim();
+  const password=$("signupPassword").value;
+  if(password!==$("signupConfirm").value) {
+    message("authMessage","كلمتا المرور غير متطابقتين.",true); setBusy(form,false); return;
+  }
+  try {
+    const redirectTo=new URL("./technician.html",window.location.href).href;
+    const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:redirectTo}});
+    if(error) throw error;
+    if(data.session && data.user) {
+      await loadAccount(data.user);
+    } else {
+      message("authMessage","تم إنشاء الحساب. تحقق من بريدك الإلكتروني واضغط رابط التأكيد، ثم سجّل الدخول لإكمال بياناتك.");
+      toggleAuth("login");
+      $("loginEmail").value=email;
+    }
+  } catch(err) { message("authMessage","تعذر إنشاء الحساب: "+(err.message||"حدث خطأ."),true); }
+  finally { setBusy(form,false); }
+});
+$("loginForm").addEventListener("submit",async e=>{
+  e.preventDefault(); const form=e.currentTarget; setBusy(form,true);
+  message("authMessage","جارٍ تسجيل الدخول...");
+  try {
+    const {data,error}=await client.auth.signInWithPassword({email:$("loginEmail").value.trim(),password:$("loginPassword").value});
+    if(error) throw error;
+    await loadAccount(data.user);
+  } catch(err) { message("authMessage","تعذر تسجيل الدخول: "+(err.message||"تحقق من البريد وكلمة المرور."),true); }
+  finally { setBusy(form,false); }
+});
+$("resetPassword").addEventListener("click",async()=>{
+  const email=$("loginEmail").value.trim();
+  if(!email) { message("authMessage","اكتب بريدك الإلكتروني أولًا لإرسال رابط إعادة التعيين.",true); return; }
+  const redirectTo=new URL("./technician.html",window.location.href).href;
+  const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo});
+  message("authMessage",error?"تعذر إرسال الرابط: "+error.message:"إذا كان البريد مسجلًا، فسيصلك رابط إعادة تعيين كلمة المرور.");
+});
+$("logoutBtn").addEventListener("click",async()=>{
+  await client.auth.signOut(); currentUser=null; currentProfile=null;
+  $("dashboard").classList.add("account-hidden"); $("authPanel").classList.remove("account-hidden");
+  toggleAuth("login"); message("authMessage","تم تسجيل الخروج.");
+});
+$("applicationForm").addEventListener("submit",async e=>{
+  e.preventDefault(); const form=e.currentTarget; setBusy(form,true);
+  message("dashboardMessage","جارٍ رفع الصور وإرسال الطلب...");
+  try {
+    const data=readForm(form);
+    const files=Array.from(form.elements.photos.files||[]);
+    const photos=await uploadPhotos(files,currentUser.id);
+    const {error}=await client.from("technician_applications").insert({
+      ...data,user_id:currentUser.id,photos,status:"pending"
+    });
+    if(error) throw error;
+    form.reset(); form.classList.add("account-hidden");
+    message("accountState","تم استلام طلبك بنجاح وهو الآن قيد المراجعة.");
+    message("dashboardMessage","سيظهر ملفك في الدليل بعد موافقة الإدارة.");
+  } catch(err) { message("dashboardMessage","تعذر إرسال الطلب: "+(err.message||"حدث خطأ."),true); }
+  finally { setBusy(form,false); }
+});
+$("profileForm").addEventListener("submit",async e=>{
+  e.preventDefault(); const form=e.currentTarget; setBusy(form,true);
+  message("dashboardMessage","جارٍ حفظ التعديلات...");
+  try {
+    const data=readForm(form);
+    const files=Array.from(form.elements.photos.files||[]);
+    const oldPhotos=currentProfile.photos||[];
+    if(oldPhotos.length+files.length>6) throw new Error("إجمالي الصور لا يمكن أن يتجاوز 6 صور.");
+    const newPhotos=files.length?await uploadPhotos(files,currentUser.id):[];
+    const {error}=await client.from("technician_profiles").update({
+      ...data,photos:[...oldPhotos,...newPhotos],updated_at:new Date().toISOString()
+    }).eq("id",currentProfile.id);
+    if(error) throw error;
+    currentProfile={...currentProfile,...data,photos:[...oldPhotos,...newPhotos]};
+    form.elements.photos.value="";
+    message("dashboardMessage","تم حفظ ملفك وتحديث بياناته بنجاح.");
+  } catch(err) { message("dashboardMessage","تعذر حفظ التعديلات: "+(err.message||"حدث خطأ."),true); }
+  finally { setBusy(form,false); }
+});
+(async function init(){
+  try {
+    const {data,error}=await client.auth.getSession();
+    if(error) throw error;
+    if(data.session) await loadAccount(data.session.user);
+  } catch(err) { message("authMessage","تعذر تهيئة الحساب: "+(err.message||"تحقق من الاتصال."),true); }
+})();
