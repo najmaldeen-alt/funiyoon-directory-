@@ -175,6 +175,25 @@
 
 </main>
 
+<dialog id="reportDialog" class="report-dialog">
+  <form id="reportForm">
+    <div class="report-dialog-head">
+      <div><span class="eyebrow">مساعدة في الحفاظ على جودة الدليل</span><h2>الإبلاغ عن ملف فني</h2></div>
+      <button type="button" class="report-close" id="closeReport" aria-label="إغلاق">×</button>
+    </div>
+    <p id="reportTechnicianName" class="account-muted"></p>
+    <input type="hidden" id="reportProfileId">
+    <label>سبب البلاغ<select id="reportReason" required>
+      <option value="">اختر السبب</option><option>معلومات غير صحيحة</option><option>رقم لا يعمل</option><option>محتوى مخالف</option><option>انتحال أو احتيال</option><option>أخرى</option>
+    </select></label>
+    <label>تفاصيل إضافية (اختياري)<textarea id="reportDetails" rows="3" maxlength="700" placeholder="اشرح المشكلة باختصار"></textarea></label>
+    <label>وسيلة تواصل معك (اختياري)<input id="reportContact" maxlength="120" placeholder="بريد أو رقم هاتف"></label>
+    <label class="report-honeypot" aria-hidden="true">اترك هذا الحقل فارغًا<input id="reportWebsite" tabindex="-1" autocomplete="off"></label>
+    <p id="reportStatus" role="status" aria-live="polite"></p>
+    <button class="btn full" type="submit">إرسال البلاغ</button>
+  </form>
+</dialog>
+
 <footer>
   <div class="wrap">
     © <span id="year"></span> فنيون وحرفيون — دليل مجاني للخدمات
