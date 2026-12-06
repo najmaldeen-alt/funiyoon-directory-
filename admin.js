@@ -142,7 +142,9 @@ async function loadRequests() {
     const labels = { pending: "قيد المراجعة", approved: "مقبول ومنشور", rejected: "مرفوض" };
     const actions = item.status === "pending"
       ? '<button class="approve" type="button" data-status="approved">موافقة ونشر</button><button class="reject" type="button" data-status="rejected">رفض الطلب</button>'
-      : '<button class="restore" type="button" data-status="pending">إرجاع إلى المراجعة</button>';
+      : item.status === "rejected"
+        ? '<button class="restore" type="button" data-status="pending">إرجاع إلى المراجعة</button><button class="delete-request" type="button" data-delete="true">حذف الطلب وصوره</button>'
+        : '<button class="restore" type="button" data-status="pending">إلغاء النشر وإعادته للمراجعة</button>';
     card.innerHTML = `
       <div class="request-head"><h3>${esc(item.name)}</h3><span class="status-pill ${esc(item.status)}">${esc(labels[item.status] || item.status || "غير معروف")}</span></div>
       <p><b>الهاتف:</b> ${esc(item.phone)}</p>
@@ -153,8 +155,32 @@ async function loadRequests() {
     card.querySelectorAll("[data-status]").forEach(button => {
       button.onclick = () => updateStatus(item.id, button.dataset.status);
     });
+    card.querySelector("[data-delete]")?.addEventListener("click",()=>deleteRejectedApplication(item));
     $("requests").appendChild(card);
   }
+}
+
+/* حذف طلب مرفوض وصوره من التخزين */
+async function deleteRejectedApplication(item) {
+  if(item.status!=="rejected") return;
+  if(!confirm("سيتم حذف الطلب المرفوض وصوره نهائيًا. لا يمكن التراجع. هل تريد المتابعة؟")) return;
+  $("adminStatus").textContent="جارٍ حذف الطلب وصوره...";
+  const paths=Array.isArray(item.photos)?item.photos:[];
+  if(paths.length) {
+    const {error:photoError}=await client.storage.from(BUCKET).remove(paths);
+    if(photoError) {
+      $("adminStatus").textContent="لم يُحذف الطلب لأن حذف الصور تعذر: "+photoError.message;
+      return;
+    }
+  }
+  const {error}=await client.from("technician_applications").delete()
+    .eq("id",item.id).eq("status","rejected");
+  if(error) {
+    $("adminStatus").textContent="تعذر حذف سجل الطلب: "+error.message+"؛ الصور المرتبطة به حُذفت.";
+    return;
+  }
+  $("adminStatus").textContent="تم حذف الطلب المرفوض وصوره.";
+  await loadRequests();
 }
 
 /* الموافقة أو الرفض */
