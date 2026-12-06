@@ -41,14 +41,63 @@ async function uploadPhotos(files,userId) {
     if(!file.size || file.size>5*1024*1024)
       throw new Error("حجم كل صورة يجب ألا يتجاوز 5 ميجابايت.");
   }
-  for(const file of files) {
-    const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
-    const path="technicians/"+userId+"/"+crypto.randomUUID()+"."+ext;
-    const {error}=await client.storage.from(BUCKET).upload(path,file,{contentType:file.type,upsert:false});
-    if(error) throw error;
-    paths.push(path);
+  try {
+    for(const file of files) {
+      const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
+      const path="technicians/"+userId+"/"+crypto.randomUUID()+"."+ext;
+      const {error}=await client.storage.from(BUCKET).upload(path,file,{contentType:file.type,upsert:false});
+      if(error) throw error;
+      paths.push(path);
+    }
+    return paths;
+  } catch(error) {
+    if(paths.length) {
+      const {error:cleanupError}=await client.storage.from(BUCKET).remove(paths);
+      if(cleanupError) console.error("تعذر تنظيف الصور غير المكتملة:",cleanupError);
+    }
+    throw error;
   }
-  return paths;
+}
+
+function escapeText(value) {
+  return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+async function loadNotifications(userId) {
+  const host=$("notifications");
+  host.textContent="جارٍ تحميل الإشعارات...";
+  const {data,error}=await client.from("technician_notifications")
+    .select("id,title,message,created_at,read_at")
+    .eq("user_id",userId).order("created_at",{ascending:false}).limit(20);
+  if(error) {
+    host.textContent="تعذر تحميل الإشعارات: "+error.message;
+    return;
+  }
+  host.innerHTML="";
+  if(!data?.length) {
+    host.textContent="لا توجد إشعارات جديدة حاليًا.";
+    return;
+  }
+  for(const item of data) {
+    const card=document.createElement("article");
+    card.className="account-notification"+(item.read_at?" is-read":"");
+    const date=new Date(item.created_at).toLocaleString("ar-SA");
+    card.innerHTML="<b>"+escapeText(item.title)+"</b><p>"+escapeText(item.message)+"</p><small>"+escapeText(date)+"</small>";
+    if(!item.read_at) {
+      const button=document.createElement("button");
+      button.type="button"; button.className="btn light";
+      button.textContent="تحديد كمقروء";
+      button.addEventListener("click",async()=>{
+        button.disabled=true;
+        const {error:updateError}=await client.from("technician_notifications")
+          .update({read_at:new Date().toISOString()}).eq("id",item.id);
+        if(updateError) { button.disabled=false; message("dashboardMessage","تعذر تحديث الإشعار: "+updateError.message,true); }
+        else { card.classList.add("is-read"); button.remove(); }
+      });
+      card.appendChild(button);
+    }
+    host.appendChild(card);
+  }
 }
 function readForm(form) {
   const fd=new FormData(form);
@@ -67,6 +116,7 @@ function readForm(form) {
 async function loadAccount(user) {
   showDashboard(user);
   message("accountState","جارٍ تحميل ملفك...");
+  await loadNotifications(user.id);
   const [profileResult, appResult]=await Promise.all([
     client.from("technician_profiles").select("*").eq("user_id",user.id).maybeSingle(),
     client.from("technician_applications").select("id,status,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1)
