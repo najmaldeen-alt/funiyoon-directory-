@@ -1,3 +1,4 @@
+// بوابة الفنيين: تستخدم إعدادات إعادة التوجيه المعتمدة في Supabase Auth.
 const SUPABASE_URL = "https://sgclvofeonulndanlpcg.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_T7cUFsqXKav3L90kO5IAJQ_t8OSQZWG";
 const BUCKET = "technician-photos";
