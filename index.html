@@ -22,10 +22,10 @@
     <nav id="nav">
       <a href="#cats">التخصصات</a>
       <a href="#directory">دليل الفنيين</a>
-      <a href="#join">أضف خدمتك</a>
+      <a href="technician.html">أضف خدمتك</a>
       <a href="#about">عن الموقع</a>
     </nav>
-    <a class="topbtn" href="#join">سجّل كفني</a>
+    <a class="topbtn" href="technician.html">سجّل كفني</a>
   </div>
 </header>
 
@@ -38,7 +38,7 @@
       <h1>ابحث عن الفني المناسب<br><em>بسهولة واطمئنان</em></h1>
       <p>اعثر على فنيين وحرفيين في تخصصات مختلفة، وتواصل معهم مباشرة دون وسيط أو عمولة.</p>
       <a class="btn" href="#directory">تصفّح الفنيين</a>
-      <a class="btn light" href="#join">أضف خدمتك مجانًا</a>
+      <a class="btn light" href="technician.html">أضف خدمتك مجانًا</a>
       <small class="notice">✓ الموقع منصة عرض مجانية والتواصل والاتفاق مباشرة بين الطرفين</small>
     </div>
     <div class="art" aria-label="رسم توضيحي لخدمات الصيانة المنزلية">
@@ -115,73 +115,29 @@
       <b>⌕</b>
       <h3>لا توجد نتائج حاليًا</h3>
       <p>لم تتم إضافة فنيين معتمدين إلى الدليل بعد.</p>
-      <a class="btn light" href="#join">أضف أول فني</a>
+      <a class="btn light" href="technician.html">أضف أول فني</a>
     </div>
   </div>
 </section>
 
 <section class="join" id="join">
   <div class="wrap joingrid">
-
     <div>
       <span class="eyebrow">لأصحاب المهن والخبرات</span>
-      <h2>هل تقدم خدمة أو حرفة؟<br>أضف بياناتك إلى الدليل</h2>
-      <p>التسجيل مجاني. أرسل معلوماتك للمراجعة، ولن تظهر بياناتك إلا بعد موافقة مسؤول الموقع.</p>
+      <h2>هل تقدم خدمة أو حرفة؟<br>انضم إلى دليل الفنيين</h2>
+      <p>أنشئ حسابًا مجانيًا، ثم أرسل بياناتك المهنية للمراجعة. لن يظهر ملفك للزوار إلا بعد موافقة الإدارة.</p>
       <ul>
-        <li>إضافة تخصص أو أكثر</li>
-        <li>تحديد المدينة والأحياء التي تخدمها</li>
-        <li>إرفاق صور أعمالك</li>
+        <li>حساب مستقل لإدارة بياناتك</li>
+        <li>إضافة تخصصات ومدن وأحياء متعددة</li>
+        <li>رفع صور أعمالك وتحديث ملفك بعد الموافقة</li>
       </ul>
+      <a class="btn light" href="technician.html">إنشاء حساب فني أو تسجيل الدخول</a>
     </div>
-
-    <form id="joinForm">
-      <h3>طلب إضافة فني</h3>
-
-      <label>
-        الاسم أو اسم النشاط
-        <input name="name" required>
-      </label>
-
-      <label>
-        رقم واتساب أو الهاتف
-        <input name="phone" required inputmode="tel">
-      </label>
-
-      <label>
-        المدينة والأحياء
-        <input name="areas" required placeholder="مثال: الرياض، النسيم، الروضة">
-      </label>
-
-      <label>
-        التخصصات
-        <input name="categories" required placeholder="مثال: كهرباء، سباكة">
-      </label>
-
-      <label>
-        وصف الخدمة
-        <textarea name="description" rows="3" placeholder="اكتب نبذة عن خدماتك"></textarea>
-      </label>
-
-      <label>
-        صور أعمالك (اختياري، حتى 6 صور)
-        <input
-          type="file"
-          name="photos"
-          accept="image/jpeg,image/png,image/webp"
-          multiple
-        >
-      </label>
-
-      <button class="btn full" type="submit">إرسال طلب التسجيل</button>
-
-      <small>
-        طلبك سيصل إلى قاعدة البيانات بحالة انتظار المراجعة،
-        ولن تظهر بياناتك للزوار إلا بعد الموافقة.
-      </small>
-
-      <p id="status" role="status"></p>
-    </form>
-
+    <div class="about">
+      <h3>هل أنت عميل تبحث عن فني؟</h3>
+      <p>لا تحتاج إلى حساب. تصفح الدليل وتواصل مع الفني مباشرة.</p>
+      <a class="btn" href="#directory">تصفح الفنيين</a>
+    </div>
   </div>
 </section>
 
