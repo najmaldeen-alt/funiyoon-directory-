@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="حساب الفنيين في دليل فنيون وحرفيون">
+  <title>حساب الفني | فنيون وحرفيون</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="account-page">
+<main class="account-wrap">
+  <div class="account-head">
+    <a class="logo" href="index.html"><b>ف</b><span>فنيون وحرفيون<small>خدمات قريبة منك</small></span></a>
+    <a class="btn light" href="index.html">العودة إلى الدليل</a>
+  </div>
+
+  <section class="account-panel" id="authPanel">
+    <h1>بوابة الفنيين</h1>
+    <p class="account-muted">هذه الصفحة للفني أو الحرفي الذي يريد إضافة خدمته. العملاء يستطيعون تصفح الدليل دون إنشاء حساب.</p>
+    <div class="account-tabs">
+      <button type="button" id="showSignup" class="active">إنشاء حساب جديد</button>
+      <button type="button" id="showLogin">لدي حساب بالفعل</button>
+    </div>
+    <form id="signupForm">
+      <label>البريد الإلكتروني<input id="signupEmail" type="email" autocomplete="email" required></label>
+      <label>كلمة المرور (8 أحرف على الأقل)<input id="signupPassword" type="password" minlength="8" autocomplete="new-password" required></label>
+      <label>تأكيد كلمة المرور<input id="signupConfirm" type="password" minlength="8" autocomplete="new-password" required></label>
+      <button class="btn full" type="submit">إنشاء الحساب</button>
+    </form>
+    <form id="loginForm" class="account-hidden">
+      <label>البريد الإلكتروني<input id="loginEmail" type="email" autocomplete="email" required></label>
+      <label>كلمة المرور<input id="loginPassword" type="password" autocomplete="current-password" required></label>
+      <button class="btn full" type="submit">تسجيل الدخول</button>
+      <button class="btn light full" type="button" id="resetPassword">نسيت كلمة المرور؟</button>
+    </form>
+    <p id="authMessage" class="account-message" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="account-panel account-hidden" id="dashboard">
+    <div class="account-head">
+      <div><h2>حسابي المهني</h2><p id="accountEmail" class="account-muted"></p></div>
+      <button class="btn light" id="logoutBtn" type="button">تسجيل الخروج</button>
+    </div>
+    <div id="accountState" class="account-message" role="status"></div>
+
+    <form id="applicationForm" class="account-hidden">
+      <h3>إرسال بياناتك للمراجعة</h3>
+      <p class="account-muted">املأ بيانات نشاطك. سيظل ملفك مخفيًا عن الزوار حتى توافق الإدارة.</p>
+      <label>الاسم أو اسم النشاط<input name="name" required maxlength="120"></label>
+      <label>رقم الهاتف أو واتساب<input name="phone" required inputmode="tel" maxlength="30"></label>
+      <label>المدينة<input name="city" required maxlength="100"></label>
+      <label>الأحياء التي تخدمها<input name="areas" required placeholder="مثال: النسيم، الروضة، الملز"></label>
+      <label>التخصصات<input name="categories" required placeholder="مثال: كهرباء، سباكة"></label>
+      <label>وصف الخدمات<textarea name="description" rows="4" maxlength="1200"></textarea></label>
+      <label>صور أعمالك (اختياري، حتى 6 صور، 5 ميجابايت للصورة)<input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+      <button class="btn full" type="submit">إرسال للمراجعة</button>
+    </form>
+
+    <form id="profileForm" class="account-hidden">
+      <h3>إدارة ملفي المنشور</h3>
+      <p><span class="profile-status approved">ملفك منشور في الدليل</span></p>
+      <p class="account-muted">التعديلات على بيانات ملفك تظهر مباشرة بعد الحفظ. لا تحذف صورك القديمة عند إضافة صور جديدة.</p>
+      <label>الاسم أو اسم النشاط<input name="name" required maxlength="120"></label>
+      <label>رقم الهاتف أو واتساب<input name="phone" required inputmode="tel" maxlength="30"></label>
+      <label>المدينة<input name="city" required maxlength="100"></label>
+      <label>الأحياء التي تخدمها<input name="areas" required></label>
+      <label>التخصصات<input name="categories" required></label>
+      <label>وصف الخدمات<textarea name="description" rows="4" maxlength="1200"></textarea></label>
+      <label>إضافة صور جديدة (اختياري، إجمالي الصور لا يتجاوز 6)<input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+      <button class="btn full" type="submit">حفظ التعديلات</button>
+    </form>
+    <p id="dashboardMessage" class="account-message" role="status" aria-live="polite"></p>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0"></script>
+<script src="technician.js"></script>
+</body>
+</html>
