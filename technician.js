@@ -107,8 +107,7 @@ $("signupForm").addEventListener("submit",async e=>{
     message("authMessage","كلمتا المرور غير متطابقتين.",true); setBusy(form,false); return;
   }
   try {
-    const redirectTo=new URL("./technician.html",window.location.href).href;
-    const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:redirectTo}});
+    const {data,error}=await client.auth.signUp({email,password});
     if(error) throw error;
     if(data.session && data.user) {
       await loadAccount(data.user);
@@ -139,8 +138,7 @@ $("loginForm").addEventListener("submit",async e=>{
 $("resetPassword").addEventListener("click",async()=>{
   const email=$("loginEmail").value.trim();
   if(!email) { message("authMessage","اكتب بريدك الإلكتروني أولًا لإرسال رابط إعادة التعيين.",true); return; }
-  const redirectTo=new URL("./technician.html",window.location.href).href;
-  const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo});
+  const {error}=await client.auth.resetPasswordForEmail(email);
   message("authMessage",error?"تعذر إرسال الرابط: "+error.message:"إذا كان البريد مسجلًا، فسيصلك رابط إعادة تعيين كلمة المرور.");
 });
 $("logoutBtn").addEventListener("click",async()=>{
