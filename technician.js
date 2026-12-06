@@ -113,11 +113,14 @@ $("signupForm").addEventListener("submit",async e=>{
     if(data.session && data.user) {
       await loadAccount(data.user);
     } else {
-      message("authMessage","تم إنشاء الحساب. تحقق من بريدك الإلكتروني واضغط رابط التأكيد، ثم سجّل الدخول لإكمال بياناتك.");
       toggleAuth("login");
       $("loginEmail").value=email;
+      message("authMessage","تم إنشاء الحساب. تحقق من بريدك الإلكتروني واضغط رابط التأكيد، ثم سجّل الدخول لإكمال بياناتك.");
     }
-  } catch(err) { message("authMessage","تعذر إنشاء الحساب: "+(err.message||"حدث خطأ."),true); }
+  } catch(err) {
+    const target=$("dashboard").classList.contains("account-hidden")?"authMessage":"dashboardMessage";
+    message(target,"تعذر إنشاء الحساب: "+(err.message||"حدث خطأ."),true);
+  }
   finally { setBusy(form,false); }
 });
 $("loginForm").addEventListener("submit",async e=>{
@@ -127,7 +130,10 @@ $("loginForm").addEventListener("submit",async e=>{
     const {data,error}=await client.auth.signInWithPassword({email:$("loginEmail").value.trim(),password:$("loginPassword").value});
     if(error) throw error;
     await loadAccount(data.user);
-  } catch(err) { message("authMessage","تعذر تسجيل الدخول: "+(err.message||"تحقق من البريد وكلمة المرور."),true); }
+  } catch(err) {
+    const target=$("dashboard").classList.contains("account-hidden")?"authMessage":"dashboardMessage";
+    message(target,"تعذر تسجيل الدخول: "+(err.message||"تحقق من البريد وكلمة المرور."),true);
+  }
   finally { setBusy(form,false); }
 });
 $("resetPassword").addEventListener("click",async()=>{
