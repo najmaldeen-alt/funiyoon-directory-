@@ -215,6 +215,14 @@ function render() {
       </div>
     `;
 
+    card.querySelector(".worker-actions")?.insertAdjacentHTML("beforeend", '<button class="report-worker" type="button">إبلاغ</button>');
+    card.querySelector(".report-worker")?.addEventListener("click", () => {
+      $("reportForm").reset();
+      $("reportProfileId").value = w.id;
+      $("reportTechnicianName").textContent = "الملف: " + (w.name || "");
+      $("reportStatus").textContent = "";
+      $("reportDialog").showModal();
+    });
     container.appendChild(card);
   });
 
@@ -391,6 +399,33 @@ async function startApp() {
   });
 
   $("joinForm")?.addEventListener("submit", submitApplication);
+  $("closeReport")?.addEventListener("click", () => $("reportDialog")?.close());
+  $("reportForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector('button[type="submit"]');
+    button.disabled = true;
+    $("reportStatus").textContent = "جارٍ إرسال البلاغ...";
+    try {
+      const response = await fetch(SUPABASE_URL + "/functions/v1/report-technician", {
+        method: "POST",
+        headers: { "apikey": SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          profile_id: $("reportProfileId").value,
+          reason: $("reportReason").value,
+          details: $("reportDetails").value,
+          reporter_contact: $("reportContact").value,
+          website: $("reportWebsite").value
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "تعذر إرسال البلاغ.");
+      $("reportStatus").textContent = "شكرًا لك، تم استلام البلاغ وسيتم مراجعته.";
+      event.currentTarget.reset();
+      setTimeout(() => $("reportDialog")?.close(), 1200);
+    } catch (error) {
+      $("reportStatus").textContent = error.message || "تعذر إرسال البلاغ.";
+    } finally { button.disabled = false; }
+  });
 
   $("menuBtn")?.addEventListener("click", () => {
     $("nav")?.classList.toggle("open");
