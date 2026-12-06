@@ -6,6 +6,7 @@ const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = id => document.getElementById(id);
 let currentUser = null;
 let currentProfile = null;
+const AUTH_REDIRECT_URL = new URL("./technician.html", window.location.href).href;
 
 function message(id, text, isError=false) {
   const el=$(id); if(!el) return;
@@ -167,7 +168,7 @@ $("signupForm").addEventListener("submit",async e=>{
     message("authMessage","كلمتا المرور غير متطابقتين.",true); setBusy(form,false); return;
   }
   try {
-    const {data,error}=await client.auth.signUp({email,password});
+    const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:AUTH_REDIRECT_URL}});
     if(error) throw error;
     if(data.session && data.user) {
       await loadAccount(data.user);
@@ -198,7 +199,7 @@ $("loginForm").addEventListener("submit",async e=>{
 $("resetPassword").addEventListener("click",async()=>{
   const email=$("loginEmail").value.trim();
   if(!email) { message("authMessage","اكتب بريدك الإلكتروني أولًا لإرسال رابط إعادة التعيين.",true); return; }
-  const {error}=await client.auth.resetPasswordForEmail(email);
+  const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:AUTH_REDIRECT_URL});
   message("authMessage",error?"تعذر إرسال الرابط: "+error.message:"إذا كان البريد مسجلًا، فسيصلك رابط إعادة تعيين كلمة المرور.");
 });
 $("logoutBtn").addEventListener("click",async()=>{
