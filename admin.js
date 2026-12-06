@@ -111,12 +111,21 @@ let currentFilter = "pending";
 async function loadRequests() {
   $("adminStatus").textContent = "جارٍ تحميل السجلات...";
   $("requests").innerHTML = "";
-  const { data, error } = await client.from("technician_applications").select("*").order("created_at", { ascending: false });
-  if (error) {
-    $("adminStatus").textContent = "تعذر تحميل السجلات: " + error.message;
+  const [applicationsResult, profilesResult] = await Promise.all([
+    client.from("technician_applications").select("*").order("created_at", { ascending: false }),
+    client.from("technician_profiles").select("id", { count: "exact", head: true }).eq("is_published", true)
+  ]);
+  if (applicationsResult.error) {
+    $("adminStatus").textContent = "تعذر تحميل السجلات: " + applicationsResult.error.message;
     return;
   }
-  const rows = data || [];
+  if (profilesResult.error) {
+    $("adminStatus").textContent = "تعذر تحميل عدد الملفات المنشورة: " + profilesResult.error.message;
+    return;
+  }
+  const rows = applicationsResult.data || [];
+  if ($("totalCount")) $("totalCount").textContent = rows.length;
+  if ($("publishedCount")) $("publishedCount").textContent = profilesResult.count ?? 0;
   const term = ($("adminSearch")?.value || "").trim().toLowerCase();
   const counts = { pending: 0, approved: 0, rejected: 0 };
   rows.forEach(item => { if (counts[item.status] !== undefined) counts[item.status]++; });
