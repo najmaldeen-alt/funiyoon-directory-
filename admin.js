@@ -76,7 +76,7 @@ $("loginForm").addEventListener("submit", async event => {
 
   if (await checkAdmin()) {
     $("loginStatus").textContent = "";
-    await loadRequests();
+    await Promise.all([loadRequests(),loadReports()]);
   }
 });
 
@@ -192,6 +192,61 @@ async function deleteRejectedApplication(item) {
   await loadRequests();
 }
 
+/* تحميل بلاغات الزوار */
+async function loadReports() {
+  const status=$("reportsStatus");
+  const host=$("reportsList");
+  if(!status||!host) return;
+  status.textContent="جارٍ تحميل البلاغات...";
+  host.innerHTML="";
+  const {data,error}=await client.from("technician_reports").select("*")
+    .order("created_at",{ascending:false}).limit(100);
+  if(error) {
+    status.textContent="تعذر تحميل البلاغات: "+error.message;
+    return;
+  }
+  const rows=data||[];
+  const openCount=rows.filter(item=>item.status==="open").length;
+  if($("reportCount")) $("reportCount").textContent=openCount;
+  status.textContent="البلاغات المفتوحة: "+openCount+" — إجمالي المعروض: "+rows.length;
+  if(!rows.length) {
+    host.innerHTML='<div class="admin-empty">لا توجد بلاغات حتى الآن.</div>';
+    return;
+  }
+  for(const item of rows) {
+    const card=document.createElement("article");
+    card.className="request";
+    const labels={open:"جديد",reviewed:"تمت المراجعة",dismissed:"مغلق"};
+    card.innerHTML=
+      '<div class="request-head"><h3>'+esc(item.technician_name)+'</h3><span class="status-pill '+esc(item.status)+'">'+esc(labels[item.status]||item.status)+'</span></div>'+
+      '<p><b>سبب البلاغ:</b> '+esc(item.reason)+'</p>'+
+      '<p><b>التفاصيل:</b> '+esc(item.details||"—")+'</p>'+
+      '<p><b>وسيلة التواصل:</b> '+esc(item.reporter_contact||"لم يترك وسيلة تواصل")+'</p>'+
+      '<p><b>التاريخ:</b> '+esc(new Date(item.created_at).toLocaleString("ar-SA"))+'</p>'+
+      '<div class="actions">'+
+      (item.status!=="reviewed"?'<button class="approve" type="button" data-report-status="reviewed">تمت المراجعة</button>':"")+
+      (item.status!=="dismissed"?'<button class="reject" type="button" data-report-status="dismissed">إغلاق البلاغ</button>':"")+
+      '</div>';
+    card.querySelectorAll("[data-report-status]").forEach(button=>{
+      button.addEventListener("click",()=>updateReportStatus(item.id,button.dataset.reportStatus));
+    });
+    host.appendChild(card);
+  }
+}
+
+async function updateReportStatus(id,status) {
+  if(!confirm(status==="reviewed"?"تأكيد وضع البلاغ كتمت مراجعته؟":"تأكيد إغلاق البلاغ؟")) return;
+  $("reportsStatus").textContent="جارٍ تحديث البلاغ...";
+  const {error}=await client.from("technician_reports").update({
+    status,reviewed_at:new Date().toISOString()
+  }).eq("id",id);
+  if(error) {
+    $("reportsStatus").textContent="تعذر تحديث البلاغ: "+error.message;
+    return;
+  }
+  await loadReports();
+}
+
 /* الموافقة أو الرفض */
 async function updateStatus(id, status) {
   const message = status === "approved"
@@ -222,6 +277,7 @@ async function updateStatus(id, status) {
 
 /* تحديث الطلبات */
 $("refreshBtn").addEventListener("click", loadRequests);
+$("refreshReportsBtn")?.addEventListener("click",loadReports);
 $("adminSearch")?.addEventListener("input", loadRequests);
 document.querySelectorAll("[data-filter]").forEach(button => button.addEventListener("click", () => {
   currentFilter = button.dataset.filter;
@@ -241,7 +297,7 @@ $("logoutBtn").addEventListener("click", async () => {
   const { data } = await client.auth.getSession();
 
   if (data.session && await checkAdmin()) {
-    await loadRequests();
+    await Promise.all([loadRequests(),loadReports()]);
   } else {
     showLogin();
   }
