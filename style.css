@@ -251,3 +251,27 @@ footer{background:#082f25}
  .worker-photo,.worker-avatar{width:66px;height:66px;flex-basis:66px;border-radius:15px}
  .worker{gap:11px}
 }
+
+
+/* بوابة حساب الفني ولوحة ملفه */
+.account-page{min-height:100vh;background:linear-gradient(135deg,#f2f8f3,#e8f2eb);padding:28px 0 60px}
+.account-wrap{width:min(760px,calc(100% - 28px));margin:auto}
+.account-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}
+.account-panel{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px;margin:16px 0;box-shadow:var(--shadow)}
+.account-panel h2,.account-panel h3{margin-top:0}
+.account-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.account-tabs button{border:1px solid var(--line);background:#f4f8f5;color:var(--green);padding:10px 15px;border-radius:10px;font:700 14px Tajawal;cursor:pointer}
+.account-tabs button.active{background:var(--green);color:white}
+.account-panel label{display:block;margin:13px 0;font-weight:700;font-size:14px;color:#53675d}
+.account-panel input,.account-panel textarea{display:block;width:100%;padding:12px;border:1px solid #dce7df;border-radius:10px;font:15px Tajawal;margin-top:6px}
+.account-panel input[type=file]{background:#f6faf7}
+.account-message{font-weight:700;color:var(--green);line-height:1.8;overflow-wrap:anywhere}
+.account-message.error{color:#a83232}
+.account-muted{color:var(--muted);font-size:13px;line-height:1.8}
+.account-hidden{display:none!important}
+.account-actions{display:flex;gap:8px;flex-wrap:wrap}
+.account-actions .btn{min-width:130px}
+.profile-status{display:inline-block;border-radius:20px;background:#fff4d9;color:#805b12;padding:5px 12px;font-size:12px;font-weight:800}
+.profile-status.approved{background:#e2f4e8;color:#176b3c}
+.profile-status.rejected{background:#fceaea;color:#a12e2e}
+@media(max-width:600px){.account-panel{padding:17px}.account-head{align-items:flex-start;flex-direction:column}}
