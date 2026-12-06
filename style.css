@@ -275,3 +275,11 @@ footer{background:#082f25}
 .profile-status.approved{background:#e2f4e8;color:#176b3c}
 .profile-status.rejected{background:#fceaea;color:#a12e2e}
 @media(max-width:600px){.account-panel{padding:17px}.account-head{align-items:flex-start;flex-direction:column}}
+
+.account-notification{border:1px solid #e3ece5;border-radius:12px;padding:13px;margin:10px 0;background:#f8fbf9}
+.account-notification p{margin:7px 0;line-height:1.8;color:#40574a}
+.account-notification small{display:block;color:#718078;margin-bottom:8px}
+.account-notification.is-read{opacity:.72;background:#fff}
+.account-notification .btn{font-size:12px;padding:7px 11px;min-height:34px}
+.actions .delete-request{background:#fff0f0;color:#9d2929;border:1px solid #f0caca}
+.actions button:disabled{opacity:.55;cursor:wait}
