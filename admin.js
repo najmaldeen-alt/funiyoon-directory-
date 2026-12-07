@@ -86,23 +86,13 @@ async function getImages(paths) {
     return "";
   }
 
-  const urls = [];
-
-  for (const path of paths) {
-    const { data, error } = await client.storage
-      .from(BUCKET)
-      .createSignedUrl(path, 3600);
-
-    if (!error && data?.signedUrl) {
-      urls.push(
-        `<a href="${esc(data.signedUrl)}" target="_blank" rel="noopener">
-          <img src="${esc(data.signedUrl)}" alt="صورة أعمال الفني">
-        </a>`
-      );
-    }
-  }
-
-  return urls.join("");
+  const { data, error } = await client.storage.from(BUCKET).createSignedUrls(paths,3600);
+  if(error || !Array.isArray(data)) return "";
+  return data.filter(item=>item?.signedUrl).map(item =>
+    `<a href="${esc(item.signedUrl)}" target="_blank" rel="noopener">
+      <img src="${esc(item.signedUrl)}" alt="صورة أعمال الفني" loading="lazy">
+    </a>`
+  ).join("");
 }
 
 /* عرض الطلبات مع تحكم بالحالات والبحث */
@@ -142,10 +132,11 @@ async function loadRequests() {
     $("requests").innerHTML = '<div class="admin-empty">لا توجد سجلات تطابق هذا العرض.</div>';
     return;
   }
+  const imagesById = new Map(await Promise.all(filtered.map(async item => [item.id, await getImages(item.photos)])));
   for (const item of filtered) {
     const card = document.createElement("article");
     card.className = "request";
-    const images = await getImages(item.photos);
+    const images = imagesById.get(item.id) || "";
     const areas = Array.isArray(item.areas) ? item.areas.join("، ") : "";
     const categories = Array.isArray(item.categories) ? item.categories.join("، ") : "";
     const labels = { pending: "قيد المراجعة", approved: "مقبول ومنشور", rejected: "مرفوض" };
@@ -249,9 +240,12 @@ async function updateReportStatus(id,status) {
 
 /* الموافقة أو الرفض */
 async function updateStatus(id, status) {
-  const message = status === "approved"
-    ? "هل تريد الموافقة على نشر بيانات هذا الفني؟"
-    : "هل تريد رفض هذا الطلب؟";
+  const prompts = {
+    approved: "هل تريد الموافقة على الطلب ونشر بيانات الفني أو اعتماد تعديلاته؟",
+    rejected: "هل تريد رفض هذا الطلب؟",
+    pending: "هل تريد إعادة الطلب إلى المراجعة وإيقاف نشر الملف المرتبط به؟"
+  };
+  const message = prompts[status] || "هل تريد تغيير حالة هذا الطلب؟";
 
   if (!confirm(message)) return;
 
