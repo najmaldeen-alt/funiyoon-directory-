@@ -211,8 +211,11 @@ async function attachPhotoUrls(items) {
 
 /* البحث بجميع كلمات العبارة، مع توسيع مرادفات كل كلمة */
 function searchMatches(allText, query) {
-  const tokens = normalizeSearchText(query).split(" ").filter(Boolean);
-  return tokens.every(token => {
+  const phrase = expandSearchTerms(query);
+  if (phrase.some(term => allText.includes(term))) return true;
+  const ignored = new Set(["فني","فنيون","حرفي","حرفيون","في","من","الى","ال"]);
+  const tokens = normalizeSearchText(query).split(" ").filter(token => token && !ignored.has(token));
+  return tokens.length > 0 && tokens.every(token => {
     const variants = expandSearchTerms(token);
     return variants.some(term => allText.includes(term));
   });
@@ -253,15 +256,8 @@ function render() {
   list.forEach(w => {
     const cs = Array.isArray(w.categories) ? w.categories : [];
     const ar = Array.isArray(w.areas) ? w.areas.join("، ") : "";
-    const phone = String(w.phone || "").replace(/[^\d+]/g, "");
-    const digits = phone.replace(/\D/g, "");
-    const whatsapp = digits.startsWith("966")
-      ? digits
-      : digits.startsWith("05") && digits.length === 10
-        ? "966" + digits.slice(1)
-        : digits.startsWith("5") && digits.length === 9
-          ? "966" + digits
-          : digits;
+    const phone = String(w.phone || "").trim();
+    const whatsapp = normalizePhone(phone);
 
     const card = document.createElement("article");
     card.className = "worker";
@@ -357,7 +353,6 @@ async function startApp() {
     render();
   });
 
-  $("joinForm")?.addEventListener("submit", submitApplication);
   $("closeReport")?.addEventListener("click", () => $("reportDialog")?.close());
   $("reportForm")?.addEventListener("submit", async event => {
     event.preventDefault();
