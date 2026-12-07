@@ -193,19 +193,34 @@ function setupCategories() {
 
 /* توقيع دفعة من الصور بطلب واحد مع كاش في الذاكرة */
 async function batchSignPaths(paths) {
-  const uniqueMissing = [...new Set(paths.filter(p => p && !signedUrlCache.has(p)))];
-  if (!uniqueMissing.length) return;
+  const now = Date.now();
+  const uniqueMissing = [...new Set(paths.filter(path => {
+    if (!path) return false;
+    const cached = signedUrlCache.get(path);
+    return !cached || cached.expiresAt <= now + 60000;
+  }))];
 
-  const { data, error } = await supabaseClient
-    .storage
-    .from(BUCKET)
-    .createSignedUrls(uniqueMissing, 3600);
+  /* تقسيم الطلبات حتى لا يؤدي كبر عدد الصور إلى فشل توقيع الدفعة كاملة */
+  for (let start = 0; start < uniqueMissing.length; start += 50) {
+    const chunk = uniqueMissing.slice(start, start + 50);
+    try {
+      const { data, error } = await supabaseClient
+        .storage
+        .from(BUCKET)
+        .createSignedUrls(chunk, 3600);
 
-  if (error || !Array.isArray(data)) return;
+      if (error || !Array.isArray(data)) continue;
 
-  for (const row of data) {
-    if (row?.path && row?.signedUrl) {
-      signedUrlCache.set(row.path, row.signedUrl);
+      for (const row of data) {
+        if (row?.path && row?.signedUrl) {
+          signedUrlCache.set(row.path, {
+            url: row.signedUrl,
+            expiresAt: Date.now() + 55 * 60 * 1000
+          });
+        }
+      }
+    } catch {
+      /* تعطل الصور لا ينبغي أن يعطل عرض دليل الفنيين */
     }
   }
 }
@@ -230,7 +245,10 @@ async function openGallery(worker) {
 
   try {
     await batchSignPaths(paths);
-    const urls = paths.map(p => signedUrlCache.get(p)).filter(Boolean);
+    const urls = paths.map(path => {
+      const cached = signedUrlCache.get(path);
+      return cached && cached.expiresAt > Date.now() + 30000 ? cached.url : null;
+    }).filter(Boolean);
     if (!urls.length) {
       status.textContent = "تعذر تحميل الصور حاليًا.";
       return;
@@ -371,7 +389,8 @@ function render() {
     const ar = Array.isArray(w.areas) ? w.areas.join("، ") : "";
     const { tel, whatsapp } = normalizeSaudiPhone(w.phone);
     const photos = Array.isArray(w.photos) ? w.photos.filter(Boolean) : [];
-    const thumbUrl = photos.length ? (signedUrlCache.get(photos[0]) || "") : "";
+    const thumbCache = photos.length ? signedUrlCache.get(photos[0]) : null;
+    const thumbUrl = thumbCache && thumbCache.expiresAt > Date.now() + 30000 ? thumbCache.url : "";
 
     const card = document.createElement("article");
     card.className = "worker";
