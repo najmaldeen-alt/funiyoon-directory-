@@ -81,6 +81,48 @@ function splitList(value) {
     .filter(Boolean);
 }
 
+/* توحيد كتابة العربية حتى يعمل البحث مع اختلاف الهمزات والتاء المربوطة */
+function normalizeSearchText(value) {
+  return String(value ?? "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/[ًٌٍَُِّْـٰ]/g, "")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/* مرادفات شائعة للتخصصات: السباكة والتمديدات الصحية مثلًا */
+function expandSearchTerms(value) {
+  const term = normalizeSearchText(value);
+  const groups = [
+    ["سباك", "سباكه", "تمديدات صحيه", "صحي", "صحيه"],
+    ["كهربائي", "كهرباء", "تمديدات كهربائيه"],
+    ["تكييف", "تبريد", "مكيف", "مكيفات"],
+    ["نجار", "نجاره"],
+    ["دهان", "دهانات", "صبغ"],
+    ["حداد", "حداده"],
+    ["اجهزه منزليه", "اجهزه", "صيانه اجهزه"],
+    ["تنظيف", "نظافه"],
+    ["نقل عفش", "اثاث"],
+    ["بناء", "ترميم", "مقاولات"],
+    ["ستائر", "ديكور"]
+  ];
+  const group = groups.find(items => items.some(item => term === item || term.includes(item)));
+  return group || (term ? [term] : []);
+}
+
+function matchesCategory(workerCategories, selectedCategory) {
+  const terms = expandSearchTerms(selectedCategory);
+  return workerCategories.some(category => {
+    const value = normalizeSearchText(category);
+    return terms.some(term => value.includes(term) || term.includes(value));
+  });
+}
+
 /* إنشاء اتصال قاعدة البيانات */
 async function connectDatabase() {
   if (SUPABASE_ANON_KEY === "ضع_مفتاح_anon_هنا") {
@@ -158,17 +200,21 @@ function render() {
     const cs = Array.isArray(w.categories) ? w.categories : [];
     const ar = Array.isArray(w.areas) ? w.areas.join(" ") : "";
 
-    const all = [
+    const all = normalizeSearchText([
       w.name,
       w.city,
       ar,
       w.description,
       ...cs
-    ].join(" ").toLowerCase();
+    ].join(" "));
 
-    return (!q || all.includes(q)) &&
-      (!area || `${w.city || ""} ${ar}`.toLowerCase().includes(area)) &&
-      (!cat || cs.includes(cat));
+    const queryTerms = expandSearchTerms(q);
+    const normalizedArea = normalizeSearchText(area);
+    const normalizedLocation = normalizeSearchText(`${w.city || ""} ${ar}`);
+
+    return (!q || queryTerms.some(term => all.includes(term))) &&
+      (!area || normalizedLocation.includes(normalizedArea)) &&
+      (!cat || matchesCategory(cs, cat));
   });
 
   container.innerHTML = "";
