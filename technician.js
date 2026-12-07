@@ -271,6 +271,46 @@ $("profileForm").addEventListener("submit",async e=>{
   } catch(err) { message("dashboardMessage","تعذر حفظ التعديلات: "+(err.message||"حدث خطأ."),true); }
   finally { setBusy(form,false); }
 });
+/* معالجة رابط استعادة كلمة المرور من Supabase Auth */
+client.auth.onAuthStateChange((event) => {
+  if (event === "PASSWORD_RECOVERY") {
+    recoveryMode = true;
+    $("authPanel").classList.add("account-hidden");
+    $("dashboard").classList.add("account-hidden");
+    $("recoveryPanel").classList.remove("account-hidden");
+    message("recoveryMessage","أدخل كلمة المرور الجديدة.");
+  }
+});
+
+$("passwordRecoveryForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const form=event.currentTarget;
+  setBusy(form,true);
+  const password=$("newPassword").value;
+  const confirmation=$("confirmNewPassword").value;
+  if(password.length<8 || password!==confirmation) {
+    message("recoveryMessage",password.length<8
+      ?"كلمة المرور يجب ألا تقل عن 8 أحرف."
+      :"كلمتا المرور غير متطابقتين.",true);
+    setBusy(form,false);
+    return;
+  }
+  try {
+    const {error}=await client.auth.updateUser({password});
+    if(error) throw error;
+    await client.auth.signOut();
+    $("recoveryPanel").classList.add("account-hidden");
+    $("authPanel").classList.remove("account-hidden");
+    toggleAuth("login");
+    message("authMessage","تم تغيير كلمة المرور بنجاح. يمكنك تسجيل الدخول الآن.");
+    window.history.replaceState({},document.title,window.location.pathname);
+  } catch(err) {
+    message("recoveryMessage","تعذر تغيير كلمة المرور: "+(err.message||"حدث خطأ."),true);
+  } finally {
+    setBusy(form,false);
+  }
+});
+
 (async function init(){
   try {
     const {data,error}=await client.auth.getSession();
