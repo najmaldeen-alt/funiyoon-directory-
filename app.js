@@ -2,7 +2,6 @@
 const SUPABASE_URL = "https://sgclvofeonulndanlpcg.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_T7cUFsqXKav3L90kO5IAJQ_t8OSQZWG";
 
-const OWNER_EMAIL = "najmaldeen5600@gmail.com";
 const BUCKET = "technician-photos";
 
 const categories = [
@@ -173,18 +172,50 @@ function setupCategories() {
   });
 }
 
-/* الحصول على رابط صورة معتمد */
-async function getPhotoUrl(path) {
-  if (!path) return "";
+/* تحويل الأرقام العربية والفارسية وتوحيد أرقام الجوال السعودية */
+function normalizePhone(value) {
+  const arabic = "٠١٢٣٤٥٦٧٨٩";
+  const persian = "۰۱۲۳۴۵۶۷۸۹";
+  let digits = String(value || "").replace(/[٠-٩۰-۹]/g, ch => {
+    const ai = arabic.indexOf(ch);
+    return String(ai >= 0 ? ai : persian.indexOf(ch));
+  }).replace(/\D/g, "");
+  if (digits.startsWith("00966")) digits = digits.slice(2);
+  if (digits.startsWith("9660")) digits = "966" + digits.slice(4);
+  else if (digits.startsWith("05") && digits.length === 10) digits = "966" + digits.slice(1);
+  else if (digits.startsWith("5") && digits.length === 9) digits = "966" + digits;
+  return digits;
+}
 
-  const { data, error } = await supabaseClient
-    .storage
-    .from(BUCKET)
-    .createSignedUrl(path, 3600);
+/* تحميل صور الملفات المنشورة بطلب مجمع بدل طلب منفصل لكل صورة */
+async function attachPhotoUrls(items) {
+  const paths = items.map(item => Array.isArray(item.photos) ? item.photos[0] : "").filter(Boolean);
+  if (!paths.length) return items.map(item => ({...item, photoUrl:""}));
+  const {data,error} = await supabaseClient.storage.from(BUCKET).createSignedUrls(paths,3600);
+  const byPath = new Map();
+  if (!error && Array.isArray(data)) {
+    let i=0;
+    for (const item of items) {
+      const path=Array.isArray(item.photos)?item.photos[0]:"";
+      if(path) {
+        const result=data[i++];
+        byPath.set(path,result?.signedUrl||"");
+      }
+    }
+  }
+  return items.map(item => {
+    const path=Array.isArray(item.photos)?item.photos[0]:"";
+    return {...item,photoUrl:path?(byPath.get(path)||""):""};
+  });
+}
 
-  if (error || !data) return "";
-
-  return data.signedUrl;
+/* البحث بجميع كلمات العبارة، مع توسيع مرادفات كل كلمة */
+function searchMatches(allText, query) {
+  const tokens = normalizeSearchText(query).split(" ").filter(Boolean);
+  return tokens.every(token => {
+    const variants = expandSearchTerms(token);
+    return variants.some(term => allText.includes(term));
+  });
 }
 
 /* عرض الفنيين المعتمدين فقط */
@@ -192,7 +223,7 @@ function render() {
   const container = $("workers");
   if (!container) return;
 
-  const q = ($("q")?.value || "").trim().toLowerCase();
+  const q = ($("q")?.value || "").trim();
   const area = ($("area")?.value || "").trim().toLowerCase();
   const cat = chosen || ($("cat")?.value || "");
 
@@ -208,11 +239,11 @@ function render() {
       ...cs
     ].join(" "));
 
-    const queryTerms = expandSearchTerms(q);
+    
     const normalizedArea = normalizeSearchText(area);
     const normalizedLocation = normalizeSearchText(`${w.city || ""} ${ar}`);
 
-    return (!q || queryTerms.some(term => all.includes(term))) &&
+    return (!q || searchMatches(all, q)) &&
       (!area || normalizedLocation.includes(normalizedArea)) &&
       (!cat || matchesCategory(cs, cat));
   });
@@ -278,6 +309,15 @@ function render() {
 
   if ($("empty")) {
     $("empty").style.display = list.length ? "none" : "block";
+    const heading = $("empty").querySelector("h3");
+    const paragraph = $("empty").querySelector("p");
+    if (!workers.length) {
+      if (heading) heading.textContent = "لا توجد ملفات منشورة حاليًا";
+      if (paragraph) paragraph.textContent = "لم توافق الإدارة على نشر ملفات فنيين حتى الآن.";
+    } else {
+      if (heading) heading.textContent = "لا توجد نتائج مطابقة";
+      if (paragraph) paragraph.textContent = "جرّب تغيير كلمات البحث أو التخصص أو المنطقة.";
+    }
   }
 }
 
@@ -294,143 +334,16 @@ async function loadWorkers() {
     throw error;
   }
 
-  workers = [];
-
-  for (const item of (data || [])) {
-    let photoUrl = "";
-
-    if (Array.isArray(item.photos) && item.photos.length) {
-      photoUrl = await getPhotoUrl(item.photos[0]);
-    }
-
-    workers.push({
-      ...item,
-      photoUrl
-    });
-  }
-
+  workers = await attachPhotoUrls(data || []);
+  $("loadingState")?.setAttribute("hidden", "");
   render();
-}
-
-/* إرسال طلب تسجيل فني */
-async function submitApplication(event) {
-  event.preventDefault();
-
-  const form = event.target;
-  const status = $("status");
-  const button = form.querySelector('button[type="submit"], button:not([type])');
-
-  const formData = new FormData(form);
-
-  const name = String(formData.get("name") || "").trim();
-  const phone = String(formData.get("phone") || "").trim();
-  const areas = splitList(formData.get("areas"));
-  const categoriesList = splitList(formData.get("categories"));
-  const description = String(formData.get("description") || "").trim();
-
-  if (!name || !phone || !areas.length || !categoriesList.length) {
-    status.textContent = "يرجى تعبئة الاسم والهاتف والمدينة أو الأحياء والتخصصات.";
-    return;
-  }
-
-  if (button) button.disabled = true;
-  status.textContent = "جارٍ إرسال طلبك، يرجى الانتظار...";
-
-  const photoPaths = [];
-  let applicationSaved = false;
-
-  try {
-    const applicationId = crypto.randomUUID();
-    const photosInput = form.querySelector('input[type="file"]');
-    const files = photosInput ? Array.from(photosInput.files || []) : [];
-
-    if (files.length > 6) {
-      throw new Error("يمكنك اختيار 6 صور كحد أقصى.");
-    }
-
-    // التحقق من جميع الصور قبل بدء أي رفع إلى التخزين.
-    for (const file of files) {
-      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-        throw new Error("الصور المقبولة هي JPG وPNG وWEBP فقط.");
-      }
-      if (!file.size || file.size > 5 * 1024 * 1024) {
-        throw new Error("حجم الصورة يجب أن يكون أكبر من صفر وألا يتجاوز 5 ميجابايت.");
-      }
-    }
-
-    /* رفع الصور إلى المجلد الخاص */
-    for (const file of files) {
-      const extension = file.type === "image/png"
-        ? "png"
-        : file.type === "image/webp"
-          ? "webp"
-          : "jpg";
-
-      const path =
-        `applications/${applicationId}/${crypto.randomUUID()}.${extension}`;
-
-      const { error: uploadError } = await supabaseClient
-        .storage
-        .from(BUCKET)
-        .upload(path, file, {
-          contentType: file.type,
-          upsert: false
-        });
-
-      if (uploadError) throw uploadError;
-
-      photoPaths.push(path);
-    }
-
-    /* حفظ الطلب بحالة انتظار المراجعة */
-    const { error: insertError } = await supabaseClient
-      .from("technician_applications")
-      .insert({
-        id: applicationId,
-        name,
-        phone,
-        city: areas[0],
-        areas,
-        categories: categoriesList,
-        description,
-        photos: photoPaths,
-        status: "pending"
-      });
-
-    if (insertError) throw insertError;
-    applicationSaved = true;
-
-    status.textContent =
-      "تم استلام طلبك بنجاح. سيظهر في الدليل بعد مراجعة المسؤول والموافقة عليه.";
-
-    form.reset();
-
-  } catch (error) {
-    console.error("خطأ إرسال الطلب:", error);
-
-    // تنظيف الصور التي رُفعت إذا لم يكتمل حفظ الطلب.
-    if (!applicationSaved && photoPaths.length) {
-      const { error: cleanupError } = await supabaseClient
-        .storage
-        .from(BUCKET)
-        .remove(photoPaths);
-      if (cleanupError) {
-        console.error("تعذر تنظيف الصور المؤقتة:", cleanupError);
-      }
-    }
-
-    status.textContent =
-      "تعذر إرسال الطلب: " + (error.message || "حدث خطأ غير معروف.");
-  } finally {
-    if (button) button.disabled = false;
-  }
 }
 
 /* تشغيل الموقع */
 async function startApp() {
   setupCategories();
 
-  $("searchBtn")?.addEventListener("click", render);
+  $("searchBtn")?.addEventListener("click", () => { render(); $("directory")?.scrollIntoView({behavior:"smooth"}); });
   $("q")?.addEventListener("input", render);
   $("area")?.addEventListener("input", render);
 
@@ -476,6 +389,7 @@ async function startApp() {
   $("menuBtn")?.addEventListener("click", () => {
     $("nav")?.classList.toggle("open");
   });
+  $("nav")?.querySelectorAll("a").forEach(link => link.addEventListener("click", () => $("nav")?.classList.remove("open")));
 
   if ($("year")) {
     $("year").textContent = new Date().getFullYear();
@@ -487,6 +401,7 @@ async function startApp() {
   } catch (error) {
     console.error(error);
 
+    $("loadingState")?.setAttribute("hidden", "");
     if ($("empty")) {
       $("empty").style.display = "block";
       $("empty").innerHTML = `
