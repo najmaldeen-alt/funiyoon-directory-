@@ -257,7 +257,8 @@ function render() {
     const cs = Array.isArray(w.categories) ? w.categories : [];
     const ar = Array.isArray(w.areas) ? w.areas.join("، ") : "";
     const phone = String(w.phone || "").trim();
-    const whatsapp = normalizePhone(phone);
+    const phoneDigits = normalizePhone(phone);
+    const whatsapp = phoneDigits;
 
     const card = document.createElement("article");
     card.className = "worker";
@@ -280,7 +281,7 @@ function render() {
         ${cs.map(c => `<span>${esc(c)}</span>`).join("")}
       </div>
       <div class="worker-actions">
-        ${phone ? `<a href="tel:${esc(phone)}">اتصال</a>` : ""}
+        ${phone ? `<a href="tel:${phoneDigits ? "+" + esc(phoneDigits) : esc(phone)}">اتصال</a>` : ""}
         ${whatsapp ? `
           <a class="alt" target="_blank" rel="noopener noreferrer"
              href="https://wa.me/${esc(whatsapp)}">واتساب</a>
