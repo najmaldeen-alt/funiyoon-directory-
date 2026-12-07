@@ -532,19 +532,24 @@ async function startApp() {
     $("reportStatus").textContent = "جارٍ إرسال البلاغ...";
 
     try {
+      const evidence = $("reportEvidence")?.files?.[0] || null;
+      if (evidence) {
+        if (!evidence.type.startsWith("image/")) throw new Error("يرجى اختيار ملف صورة.");
+        if (evidence.size > 5 * 1024 * 1024) throw new Error("يجب ألا يتجاوز حجم الصورة 5 ميجابايت.");
+      }
+
+      const payload = new FormData();
+      payload.append("profile_id", $("reportProfileId").value);
+      payload.append("reason", $("reportReason").value);
+      payload.append("details", $("reportDetails").value.trim());
+      payload.append("reporter_contact", $("reportContact").value.trim());
+      payload.append("website", $("reportWebsite").value);
+      if (evidence) payload.append("evidence", evidence, evidence.name);
+
       const response = await fetch(SUPABASE_URL + "/functions/v1/report-technician", {
         method: "POST",
-        headers: {
-          "apikey": SUPABASE_ANON_KEY,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          profile_id: $("reportProfileId").value,
-          reason: $("reportReason").value,
-          details: $("reportDetails").value.trim(),
-          reporter_contact: $("reportContact").value.trim(),
-          website: $("reportWebsite").value
-        })
+        headers: { "apikey": SUPABASE_ANON_KEY },
+        body: payload
       });
 
       const result = await response.json().catch(() => ({}));
