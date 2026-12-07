@@ -334,3 +334,10 @@ footer{background:#082f25}
   .search-actions .btn{flex:1}
   .gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+
+/* صور الأدلة المرفقة بالبلاغات */
+.report-hint{display:block;color:var(--muted);font-size:12px;line-height:1.7}
+.report-evidence{margin:12px 0;padding:10px;background:#f7fbf8;border:1px solid var(--line);border-radius:12px}
+.report-evidence b{display:block;margin-bottom:8px}
+.report-evidence img{display:block;width:min(100%,360px);max-height:320px;object-fit:contain;border-radius:9px;background:#fff}
