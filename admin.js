@@ -9,6 +9,7 @@ let currentFilter = "pending";
 let cachedProfilesByUserId = new Map();
 let cachedProfilesById = new Map();
 let cachedLivePhotoPaths = new Set();
+let adminSearchTimer = null;
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({
@@ -56,7 +57,13 @@ async function checkAdmin() {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (error || !data) {
+  if (error) {
+    showLogin();
+    $("loginStatus").textContent = safeAdminError(error, "تعذر التحقق من صلاحيات الحساب بسبب مشكلة اتصال. لم يتم تسجيل خروجك.");
+    return false;
+  }
+
+  if (!data) {
     await client.auth.signOut();
     showLogin();
     $("loginStatus").textContent = "هذا الحساب غير مخوّل لإدارة الموقع.";
@@ -94,6 +101,8 @@ $("loginForm").addEventListener("submit", async event => {
       $("loginStatus").textContent = "";
       await refreshAll();
     }
+  } catch (error) {
+    $("loginStatus").textContent = safeAdminError(error, "تعذر إكمال تسجيل الدخول حاليًا.");
   } finally {
     if (submitBtn) submitBtn.disabled = false;
   }
@@ -111,12 +120,19 @@ async function signAllImages(rows) {
   const map = new Map();
   if (!uniquePaths.length) return map;
 
-  const { data, error } = await client.storage.from(BUCKET).createSignedUrls(uniquePaths, 3600);
-  if (error || !Array.isArray(data)) return map;
-
-  data.forEach(row => {
-    if (row?.path && row?.signedUrl) map.set(row.path, row.signedUrl);
-  });
+  for (let start = 0; start < uniquePaths.length; start += 50) {
+    try {
+      const { data, error } = await client.storage
+        .from(BUCKET)
+        .createSignedUrls(uniquePaths.slice(start, start + 50), 3600);
+      if (error || !Array.isArray(data)) continue;
+      data.forEach(row => {
+        if (row?.path && row?.signedUrl) map.set(row.path, row.signedUrl);
+      });
+    } catch {
+      /* تعذر توقيع صورة لا يمنع تحميل بقية الطلبات */
+    }
+  }
   return map;
 }
 
@@ -292,11 +308,23 @@ async function loadRequests() {
       `;
 
       card.querySelectorAll("[data-status]").forEach(button => {
-        button.addEventListener("click", () => updateStatus(item, button.dataset.status, card));
+        button.addEventListener("click", () => {
+          updateStatus(item, button.dataset.status, card).catch(() => {
+            $("adminStatus").textContent = "تعذر تنفيذ الإجراء بسبب مشكلة اتصال. حدّث القائمة للتحقق من الحالة.";
+            setCardBusy(card, false);
+          });
+        });
       });
-      card.querySelector("[data-delete]")?.addEventListener("click", () => deleteRejectedApplication(item, card));
+      card.querySelector("[data-delete]")?.addEventListener("click", () => {
+        deleteRejectedApplication(item, card).catch(() => {
+          $("adminStatus").textContent = "تعذر إكمال الحذف بسبب مشكلة اتصال. حدّث القائمة قبل إعادة المحاولة.";
+          setCardBusy(card, false);
+        });
+      });
       $("requests").appendChild(card);
     }
+  } catch {
+    $("adminStatus").textContent = "تعذر تحميل السجلات بسبب مشكلة اتصال مؤقتة. حاول تحديث القائمة.";
   } finally {
     if (refreshBtn) refreshBtn.disabled = false;
   }
@@ -394,11 +422,18 @@ async function loadReports() {
     const reportPhotoPaths = [...new Set(rows.map(item => item.photo_path).filter(Boolean))];
     const reportPhotoUrls = new Map();
     if (reportPhotoPaths.length) {
-      const { data: signedPhotos } = await client.storage.from(BUCKET).createSignedUrls(reportPhotoPaths, 3600);
-      if (Array.isArray(signedPhotos)) {
-        signedPhotos.forEach(photo => {
-          if (photo?.path && photo?.signedUrl) reportPhotoUrls.set(photo.path, photo.signedUrl);
-        });
+      for (let start = 0; start < reportPhotoPaths.length; start += 50) {
+        try {
+          const { data: signedPhotos, error: signedError } = await client.storage
+            .from(BUCKET)
+            .createSignedUrls(reportPhotoPaths.slice(start, start + 50), 3600);
+          if (signedError || !Array.isArray(signedPhotos)) continue;
+          signedPhotos.forEach(photo => {
+            if (photo?.path && photo?.signedUrl) reportPhotoUrls.set(photo.path, photo.signedUrl);
+          });
+        } catch {
+          /* تبقى البلاغات ظاهرة حتى لو تعذر تحميل بعض الصور */
+        }
       }
     }
     const openCount = rows.filter(item => item.status === "open").length;
@@ -438,11 +473,23 @@ async function loadReports() {
         '</div>';
 
       card.querySelectorAll("[data-report-status]").forEach(button => {
-        button.addEventListener("click", () => updateReportStatus(item.id, button.dataset.reportStatus, card));
+        button.addEventListener("click", () => {
+          updateReportStatus(item.id, button.dataset.reportStatus, card).catch(() => {
+            $("reportsStatus").textContent = "تعذر تحديث البلاغ بسبب مشكلة اتصال. حدّث القائمة للتحقق.";
+            setCardBusy(card, false);
+          });
+        });
       });
-      card.querySelector("[data-unpublish]")?.addEventListener("click", () => unpublishFromReport(item, profile, card));
+      card.querySelector("[data-unpublish]")?.addEventListener("click", () => {
+        unpublishFromReport(item, profile, card).catch(() => {
+          $("reportsStatus").textContent = "تعذر إلغاء النشر بسبب مشكلة اتصال. حدّث القائمة للتحقق.";
+          setCardBusy(card, false);
+        });
+      });
       host.appendChild(card);
     }
+  } catch {
+    status.textContent = "تعذر تحميل البلاغات بسبب مشكلة اتصال مؤقتة. حاول تحديث القائمة.";
   } finally {
     if (refreshBtn) refreshBtn.disabled = false;
   }
@@ -466,10 +513,17 @@ async function unpublishFromReport(reportItem, profile, card) {
     return;
   }
 
-  await client
+  const { error: reportError } = await client
     .from("technician_reports")
     .update({ status: "reviewed", reviewed_at: new Date().toISOString() })
     .eq("id", reportItem.id);
+
+  if (reportError) {
+    $("reportsStatus").textContent = "أُلغي نشر الملف، لكن تعذر تحديث حالة البلاغ. حدّث القائمة للتحقق.";
+    setCardBusy(card, false);
+    await refreshAll();
+    return;
+  }
 
   await refreshAll();
 }
@@ -533,7 +587,10 @@ async function refreshAll() {
 
 $("refreshBtn").addEventListener("click", refreshAll);
 $("refreshReportsBtn")?.addEventListener("click", loadReports);
-$("adminSearch")?.addEventListener("input", loadRequests);
+$("adminSearch")?.addEventListener("input", () => {
+  clearTimeout(adminSearchTimer);
+  adminSearchTimer = setTimeout(loadRequests, 300);
+});
 
 document.querySelectorAll("[data-filter]").forEach(button => {
   button.addEventListener("click", () => {
@@ -545,17 +602,32 @@ document.querySelectorAll("[data-filter]").forEach(button => {
 
 /* تسجيل الخروج */
 $("logoutBtn").addEventListener("click", async () => {
-  await client.auth.signOut();
-  showLogin();
-  $("loginStatus").textContent = "تم تسجيل الخروج.";
+  const button = $("logoutBtn");
+  button.disabled = true;
+  try {
+    const { error } = await client.auth.signOut();
+    if (error) throw error;
+    showLogin();
+    $("loginStatus").textContent = "تم تسجيل الخروج.";
+  } catch (error) {
+    $("reportsStatus").textContent = safeAdminError(error, "تعذر تسجيل الخروج. حاول مرة أخرى.");
+  } finally {
+    button.disabled = false;
+  }
 });
 
 /* بدء الصفحة */
 (async function start() {
-  const { data } = await client.auth.getSession();
-  if (data.session && await checkAdmin()) {
-    await refreshAll();
-  } else {
+  try {
+    const { data, error } = await client.auth.getSession();
+    if (error) throw error;
+    if (data.session && await checkAdmin()) {
+      await refreshAll();
+    } else {
+      showLogin();
+    }
+  } catch (error) {
     showLogin();
+    $("loginStatus").textContent = safeAdminError(error, "تعذر تهيئة لوحة الإدارة. تحقق من الاتصال ثم أعد المحاولة.");
   }
 })();

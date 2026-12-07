@@ -21,6 +21,10 @@ jobs:
           node --check app.js
           node --check admin.js
           node --check technician.js
+      - name: Validate public data files
+        run: |
+          node -e "const fs=require('fs'); const data=JSON.parse(fs.readFileSync('workers.json','utf8')); if (!Array.isArray(data)) process.exit(1);"
+          node -e "const fs=require('fs'); const xml=fs.readFileSync('sitemap.xml','utf8'); if (!xml.includes('<urlset') || !xml.includes('</urlset>')) process.exit(1);"
       - name: Check required website files
         run: |
           test -s index.html
