@@ -333,25 +333,27 @@ async function deleteRejectedApplication(item, card) {
     return;
   }
 
-  const paths = Array.isArray(item.photos) ? item.photos.filter(Boolean) : [];
-  const { data: remainingApplications, error: referenceError } = await client
-    .from("technician_applications")
-    .select("photos");
+  const paths = [...new Set(Array.isArray(item.photos) ? item.photos.filter(Boolean) : [])];
+  const safePathsToDelete = [];
 
-  if (referenceError) {
-    $("adminStatus").textContent = "حُذف الطلب، لكن تعذر التحقق من الصور المشتركة؛ لم نحذف أي صور لتجنب إتلاف طلب آخر.";
-    await loadRequests();
-    return;
-  }
+  for (const path of paths) {
+    if (cachedLivePhotoPaths.has(path)) continue;
 
-  const referencedPaths = new Set(cachedLivePhotoPaths);
-  (remainingApplications || []).forEach(application => {
-    if (Array.isArray(application.photos)) {
-      application.photos.forEach(path => { if (path) referencedPaths.add(path); });
+    const [applicationRefs, profileRefs] = await Promise.all([
+      client.from("technician_applications").select("id").contains("photos", [path]).limit(1),
+      client.from("technician_profiles").select("id").contains("photos", [path]).limit(1)
+    ]);
+
+    if (applicationRefs.error || profileRefs.error) {
+      $("adminStatus").textContent = "حُذف الطلب، لكن تعذر التحقق من استخدام بعض الصور؛ لم نحذف الصور لتجنب إتلاف طلب آخر.";
+      await loadRequests();
+      return;
     }
-  });
 
-  const safePathsToDelete = paths.filter(path => !referencedPaths.has(path));
+    if (!applicationRefs.data?.length && !profileRefs.data?.length) {
+      safePathsToDelete.push(path);
+    }
+  }
   if (safePathsToDelete.length) {
     const { error: photoError } = await client.storage.from(BUCKET).remove(safePathsToDelete);
     if (photoError) {
