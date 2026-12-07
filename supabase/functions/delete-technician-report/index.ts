@@ -86,7 +86,7 @@ async function processPending(maxItems = 10) {
       );
 
       if (finishError || completed !== true) {
-        throw new Error("حُذفت الصورة أو لم تعد موجودة، لكن تعذر تأكيد إغلاق مهمة التنظيف.");
+        throw new Error("تعذر تأكيد إغلاق مهمة التنظيف بعد معالجة الصورة.");
       }
 
       processed++;
@@ -146,9 +146,7 @@ Deno.serve(async (req: Request) => {
     if (action === "delete_report") {
       const reportId = String(body.report_id || "");
       const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-      if (!uuidPattern.test(reportId)) {
-        return json({ error: "معرّف البلاغ غير صالح." }, 400);
-      }
+      if (!uuidPattern.test(reportId)) return json({ error: "معرّف البلاغ غير صالح." }, 400);
 
       const { data: deletion, error: deleteError } = await admin.rpc(
         "delete_technician_report_atomic",
