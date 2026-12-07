@@ -12,6 +12,40 @@ let keptAppPhotos = [];
 let keptProfilePhotos = [];
 let isRecoveryMode = false;
 
+// حماية واجهة المصادقة من النقر المتكرر وإرسال الطلبات المتزامنة.
+let loginAttemptInFlight = false;
+let loginCooldownUntil = 0;
+let loginFailureStreak = 0;
+let recoveryEmailInFlight = false;
+let recoveryEmailCooldownUntil = 0;
+
+function startButtonCooldown(button, seconds, label, prefix = "يمكنك المحاولة بعد") {
+  if (!button) return;
+  if (button._cooldownInterval) window.clearInterval(button._cooldownInterval);
+  const endsAt = Date.now() + seconds * 1000;
+  button.disabled = true;
+
+  const update = () => {
+    const remaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+    if (remaining === 0) {
+      window.clearInterval(button._cooldownInterval);
+      button._cooldownInterval = null;
+      button.disabled = false;
+      button.textContent = label;
+      return;
+    }
+    button.textContent = prefix + " " + remaining + " ثانية";
+  };
+
+  update();
+  button._cooldownInterval = window.setInterval(update, 250);
+}
+
+function isRateLimitError(err) {
+  const msg = String(err?.message || "").toLowerCase();
+  return msg.includes("rate limit") || msg.includes("too many requests") || msg.includes("429");
+}
+
 function message(id, text, isError = false) {
   const el = $(id);
   if (!el) return;
@@ -426,6 +460,19 @@ $("signupForm").addEventListener("submit", async e => {
 $("loginForm").addEventListener("submit", async e => {
   e.preventDefault();
   const form = e.currentTarget;
+  const loginButton = form.querySelector('button[type="submit"]');
+
+  // يمنع Enter أو النقر المتكرر من إطلاق طلب ثانٍ أثناء المحاولة أو فترة الانتظار.
+  if (loginAttemptInFlight) return;
+  if (Date.now() < loginCooldownUntil) {
+    const remaining = Math.ceil((loginCooldownUntil - Date.now()) / 1000);
+    message("authMessage", "يرجى الانتظار " + remaining + " ثانية قبل إعادة المحاولة.", true);
+    return;
+  }
+
+  loginAttemptInFlight = true;
+  let authenticationFailed = false;
+  let authenticationError = null;
   setBusy(form, true);
   message("authMessage", "جارٍ تسجيل الدخول...");
 
@@ -434,12 +481,33 @@ $("loginForm").addEventListener("submit", async e => {
       email: $("loginEmail").value.trim(),
       password: $("loginPassword").value
     });
-    if (error) throw error;
+    if (error) {
+      authenticationFailed = true;
+      authenticationError = error;
+      throw error;
+    }
+    loginFailureStreak = 0;
     await loadAccount(data.user);
   } catch (err) {
     message("authMessage", friendlyError(err, "تعذر تسجيل الدخول، تحقق من البريد وكلمة المرور."), true);
   } finally {
+    loginAttemptInFlight = false;
     setBusy(form, false);
+
+    if (authenticationFailed) {
+      loginFailureStreak = Math.min(loginFailureStreak + 1, 6);
+      const seconds = isRateLimitError(authenticationError)
+        ? Math.min(300, 60 * (2 ** (loginFailureStreak - 1)))
+        : Math.min(30, 5 * (2 ** (loginFailureStreak - 1)));
+      loginCooldownUntil = Date.now() + seconds * 1000;
+      startButtonCooldown(loginButton, seconds, "تسجيل الدخول", "إعادة المحاولة بعد");
+      message(
+        "authMessage",
+        friendlyError(authenticationError, "تعذر تسجيل الدخول، تحقق من البريد وكلمة المرور.") +
+          " يمكنك المحاولة مجددًا بعد " + seconds + " ثانية.",
+        true
+      );
+    }
   }
 });
 
@@ -450,16 +518,38 @@ $("resetPassword").addEventListener("click", async () => {
     message("authMessage", "اكتب بريدك الإلكتروني أولًا لإرسال رابط إعادة التعيين.", true);
     return;
   }
+  if (recoveryEmailInFlight) return;
+  if (Date.now() < recoveryEmailCooldownUntil) {
+    const remaining = Math.ceil((recoveryEmailCooldownUntil - Date.now()) / 1000);
+    message("authMessage", "يرجى الانتظار " + remaining + " ثانية قبل طلب رابط جديد.", true);
+    return;
+  }
+
+  recoveryEmailInFlight = true;
   btn.disabled = true;
   message("authMessage", "جارٍ إرسال رابط الاستعادة...");
+  let cooldownSeconds = 0;
   try {
     const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: AUTH_REDIRECT_URL });
     if (error) throw error;
-    message("authMessage", "إذا كان البريد مسجلًا، فسيصلك رابط إعادة تعيين كلمة المرور.");
+    cooldownSeconds = 60;
+    message("authMessage", "إذا كان البريد مسجلًا، فسيصلك رابط إعادة التعيين. يمكنك طلب رابط آخر بعد دقيقة.");
   } catch (err) {
-    message("authMessage", friendlyError(err, "تعذر إرسال رابط إعادة التعيين حاليًا."), true);
+    cooldownSeconds = isRateLimitError(err) ? 120 : 15;
+    message(
+      "authMessage",
+      friendlyError(err, "تعذر إرسال رابط إعادة التعيين حاليًا.") +
+        " انتظر " + cooldownSeconds + " ثانية قبل المحاولة مجددًا.",
+      true
+    );
   } finally {
-    btn.disabled = false;
+    recoveryEmailInFlight = false;
+    recoveryEmailCooldownUntil = Date.now() + cooldownSeconds * 1000;
+    if (cooldownSeconds > 0) {
+      startButtonCooldown(btn, cooldownSeconds, "نسيت كلمة المرور؟", "إعادة الطلب بعد");
+    } else {
+      btn.disabled = false;
+    }
   }
 });
 
