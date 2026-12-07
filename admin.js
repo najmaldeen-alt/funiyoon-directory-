@@ -445,10 +445,23 @@ async function deleteReviewedReport(item, card) {
 
   try {
     const result = await callReportDeletionFunction("delete_report", { report_id: item.id });
-    $("reportsStatus").textContent = result.cleanup_pending
-      ? "حُذف سجل البلاغ، لكن صورة الدليل ما زالت في قائمة التنظيف وستُعاد محاولة حذفها."
-      : "تم حذف سجل البلاغ بنجاح.";
+    if (result.report_deleted !== true) {
+      throw new Error("لم يؤكد الخادم حذف سجل البلاغ. حدّث القائمة للتحقق من حالته.");
+    }
+
     await refreshAll();
+
+    const cleanupPending = result.cleanup_pending === true;
+    const pendingCount = Number(result.pending_count || 0);
+    if (cleanupPending || result.cleanup_error || pendingCount > 0) {
+      $("reportsStatus").textContent =
+        "حُذف سجل البلاغ، لكن لا يمكن تأكيد اكتمال تنظيف الصور. المهام المعلقة حاليًا: " +
+        pendingCount + "." +
+        (result.cleanup_error ? " تفاصيل: " + result.cleanup_error : "") +
+        " راجع حالة التنظيف قبل اعتبار العملية مكتملة.";
+    } else {
+      $("reportsStatus").textContent = "تم حذف سجل البلاغ والتحقق من خلو قائمة تنظيف الصور من المهام المعلقة.";
+    }
   } catch (error) {
     $("reportsStatus").textContent = error.message || "تعذر حذف البلاغ. حدّث القائمة للتحقق من حالته.";
     setCardBusy(card, false);
@@ -462,11 +475,23 @@ async function retryPendingReportCleanups() {
 
   try {
     const result = await callReportDeletionFunction("retry_pending");
-    $("reportCleanupStatus").textContent = result.pending
-      ? "اكتملت محاولة تنظيف " + result.processed + " صورة. ما زالت هناك " + result.pending + " مهمة معلقة."
-      : "اكتمل تنظيف الصور المعلقة.";
-    if (result.error) $("reportCleanupStatus").textContent += " " + result.error;
     await loadReports();
+
+    const processed = Number(result.processed || 0);
+    const pending = Number(result.pending || 0);
+    if (result.error) {
+      $("reportCleanupStatus").textContent =
+        "تعذر إكمال تنظيف الصور. تمت معالجة " + processed +
+        " مهمة، وما زال عدد المهام المعلقة " + pending + ". التفاصيل: " + result.error;
+    } else if (pending > 0) {
+      $("reportCleanupStatus").textContent =
+        "انتهت المحاولة، لكنها لم تُكمل التنظيف. تمت معالجة " + processed +
+        " مهمة، وما زال عدد المهام المعلقة " + pending + ".";
+    } else {
+      $("reportCleanupStatus").textContent =
+        "اكتمل تنظيف الصور المعلقة بنجاح. تمت معالجة " + processed + " مهمة، ولا توجد مهام متبقية.";
+    }
+    if (button) button.hidden = pending === 0;
   } catch (error) {
     $("reportCleanupStatus").textContent = error.message || "تعذرت إعادة المحاولة.";
   } finally {
