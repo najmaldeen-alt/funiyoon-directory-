@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#082e59"/><stop offset="1" stop-color="#126b63"/></linearGradient><linearGradient id="gold" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#ffd64a"/><stop offset="1" stop-color="#ffb52e"/></linearGradient></defs>
+<rect width="1200" height="630" fill="url(#bg)"/>
+<circle cx="1050" cy="80" r="210" fill="#ffffff" opacity=".05"/><circle cx="100" cy="590" r="250" fill="#ffffff" opacity=".05"/>
+<path d="M0 490 Q260 420 510 510 T1200 470 V630 H0Z" fill="#ffffff" opacity=".06"/>
+<g transform="translate(80 105)">
+<path d="M20 150 160 40l140 110v185H20Z" fill="#f7fbf8" stroke="#ffd34a" stroke-width="12" stroke-linejoin="round"/>
+<path d="M118 335V220h85v115" fill="#d9eee6" stroke="#126b63" stroke-width="9"/>
+<rect x="55" y="180" width="58" height="58" rx="9" fill="#126b63"/><path d="M84 192v34m-17-17h34" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+<path d="m5 152 155-124 155 124" fill="none" stroke="#ffd34a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="260" cy="70" r="34" fill="#e8f5ef"/><path d="M260 50v40m-20-20h40" stroke="#126b63" stroke-width="9" stroke-linecap="round"/>
+</g>
+<g font-family="Tahoma,Arial,sans-serif" text-anchor="end">
+<text x="1090" y="190" font-size="76" font-weight="800" fill="#fff">فنيون وحرفيون</text>
+<rect x="530" y="225" width="560" height="108" rx="28" fill="url(#gold)"/>
+<text x="1060" y="300" font-size="65" font-weight="800" fill="#082e59">بالقرب منك</text>
+<text x="1090" y="395" font-size="34" font-weight="700" fill="#e8f5ef">دليل مجاني للبحث عن الخدمات المنزلية</text>
+<text x="1090" y="450" font-size="28" fill="#d7e9e5">ابحث حسب التخصص والمدينة والحي</text>
+</g>
+<g transform="translate(470 505)" font-family="Tahoma,Arial,sans-serif" text-anchor="middle">
+<rect x="0" y="0" width="220" height="66" rx="20" fill="#fff" opacity=".13" stroke="#fff" stroke-opacity=".35"/>
+<rect x="240" y="0" width="220" height="66" rx="20" fill="#fff" opacity=".13" stroke="#fff" stroke-opacity=".35"/>
+<rect x="480" y="0" width="220" height="66" rx="20" fill="#fff" opacity=".13" stroke="#fff" stroke-opacity=".35"/>
+<text x="110" y="43" font-size="25" font-weight="700" fill="#fff">كهرباء وسباكة</text><text x="350" y="43" font-size="25" font-weight="700" fill="#fff">تكييف وصيانة</text><text x="590" y="43" font-size="25" font-weight="700" fill="#fff">نجارة ودهانات</text>
+</g></svg>
