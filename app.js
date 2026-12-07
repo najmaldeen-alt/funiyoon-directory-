@@ -534,7 +534,7 @@ async function startApp() {
     try {
       const evidence = $("reportEvidence")?.files?.[0] || null;
       if (evidence) {
-        if (!evidence.type.startsWith("image/")) throw new Error("يرجى اختيار ملف صورة.");
+        if (!["image/jpeg", "image/png", "image/webp"].includes(evidence.type)) throw new Error("الصور المقبولة JPG وPNG وWEBP فقط.");
         if (evidence.size > 5 * 1024 * 1024) throw new Error("يجب ألا يتجاوز حجم الصورة 5 ميجابايت.");
       }
 
