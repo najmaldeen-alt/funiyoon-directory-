@@ -6,6 +6,7 @@ const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = id => document.getElementById(id);
 let currentUser = null;
 let currentProfile = null;
+let recoveryMode = new URLSearchParams(window.location.search).get('mode') === 'recovery';
 const AUTH_REDIRECT_URL = new URL("./technician.html", window.location.href).href;
 
 function message(id, text, isError=false) {
@@ -133,7 +134,12 @@ async function loadAccount(user) {
     form.elements.categories.value=(currentProfile.categories||[]).join("، ");
     $("profileForm").classList.remove("account-hidden");
     $("applicationForm").classList.add("account-hidden");
-    message("accountState","ملفك المهني منشور ويمكنك تحديثه.");
+    const pendingEdit = latest?.status === "pending" &&
+      new Date(latest.created_at).getTime() > new Date(currentProfile.updated_at || currentProfile.created_at).getTime();
+    Array.from(form.elements).forEach(el => { el.disabled = pendingEdit; });
+    message("accountState", pendingEdit
+      ? "ملفك الحالي ما زال منشورًا. توجد تعديلات جديدة قيد مراجعة الإدارة، ولن تتغير بياناتك العامة حتى الموافقة عليها."
+      : "ملفك المهني منشور. أي تعديل ترسله سيذهب للمراجعة أولًا، وتبقى النسخة الحالية ظاهرة للزوار حتى الموافقة.");
     return;
   }
   $("profileForm").classList.add("account-hidden");
@@ -199,7 +205,7 @@ $("loginForm").addEventListener("submit",async e=>{
 $("resetPassword").addEventListener("click",async()=>{
   const email=$("loginEmail").value.trim();
   if(!email) { message("authMessage","اكتب بريدك الإلكتروني أولًا لإرسال رابط إعادة التعيين.",true); return; }
-  const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:AUTH_REDIRECT_URL});
+  const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:AUTH_REDIRECT_URL+'?mode=recovery'});
   message("authMessage",error?"تعذر إرسال الرابط: "+error.message:"إذا كان البريد مسجلًا، فسيصلك رابط إعادة تعيين كلمة المرور.");
 });
 $("logoutBtn").addEventListener("click",async()=>{
@@ -245,19 +251,23 @@ $("profileForm").addEventListener("submit",async e=>{
     const oldPhotos=currentProfile.photos||[];
     if(oldPhotos.length+files.length>6) throw new Error("إجمالي الصور لا يمكن أن يتجاوز 6 صور.");
     const newPhotos=files.length?await uploadPhotos(files,currentUser.id):[];
-    const {error}=await client.from("technician_profiles").update({
-      ...data,photos:[...oldPhotos,...newPhotos],updated_at:new Date().toISOString()
-    }).eq("id",currentProfile.id);
+    const {error}=await client.from("technician_applications").insert({
+      ...data,
+      user_id:currentUser.id,
+      photos:[...oldPhotos,...newPhotos],
+      status:"pending"
+    });
     if(error) {
       if(newPhotos.length) {
         const {error:cleanupError}=await client.storage.from(BUCKET).remove(newPhotos);
-        if(cleanupError) console.error("تعذر تنظيف الصور بعد فشل تحديث الملف:",cleanupError);
+        if(cleanupError) console.error("تعذر تنظيف الصور بعد فشل إرسال التعديلات:",cleanupError);
       }
       throw error;
     }
-    currentProfile={...currentProfile,...data,photos:[...oldPhotos,...newPhotos]};
     form.elements.photos.value="";
-    message("dashboardMessage","تم حفظ ملفك وتحديث بياناته بنجاح.");
+    Array.from(form.elements).forEach(el => { el.disabled = true; });
+    message("accountState","تم إرسال تعديلاتك إلى الإدارة للمراجعة. سيظل ملفك السابق منشورًا كما هو حتى تتم الموافقة.");
+    message("dashboardMessage","وصلت التعديلات بنجاح وهي الآن قيد المراجعة.");
   } catch(err) { message("dashboardMessage","تعذر حفظ التعديلات: "+(err.message||"حدث خطأ."),true); }
   finally { setBusy(form,false); }
 });
@@ -265,6 +275,6 @@ $("profileForm").addEventListener("submit",async e=>{
   try {
     const {data,error}=await client.auth.getSession();
     if(error) throw error;
-    if(data.session) await loadAccount(data.session.user);
+    if(data.session && !recoveryMode) await loadAccount(data.session.user);
   } catch(err) { message("authMessage","تعذر تهيئة الحساب: "+(err.message||"تحقق من الاتصال."),true); }
 })();
