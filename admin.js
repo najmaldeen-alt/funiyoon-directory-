@@ -57,7 +57,13 @@ async function checkAdmin() {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (error || !data) {
+  if (error) {
+    showLogin();
+    $("loginStatus").textContent = safeAdminError(error, "تعذر التحقق من صلاحيات الحساب بسبب مشكلة اتصال. لم يتم تسجيل خروجك.");
+    return false;
+  }
+
+  if (!data) {
     await client.auth.signOut();
     showLogin();
     $("loginStatus").textContent = "هذا الحساب غير مخوّل لإدارة الموقع.";
@@ -302,9 +308,19 @@ async function loadRequests() {
       `;
 
       card.querySelectorAll("[data-status]").forEach(button => {
-        button.addEventListener("click", () => updateStatus(item, button.dataset.status, card));
+        button.addEventListener("click", () => {
+          updateStatus(item, button.dataset.status, card).catch(() => {
+            $("adminStatus").textContent = "تعذر تنفيذ الإجراء بسبب مشكلة اتصال. حدّث القائمة للتحقق من الحالة.";
+            setCardBusy(card, false);
+          });
+        });
       });
-      card.querySelector("[data-delete]")?.addEventListener("click", () => deleteRejectedApplication(item, card));
+      card.querySelector("[data-delete]")?.addEventListener("click", () => {
+        deleteRejectedApplication(item, card).catch(() => {
+          $("adminStatus").textContent = "تعذر إكمال الحذف بسبب مشكلة اتصال. حدّث القائمة قبل إعادة المحاولة.";
+          setCardBusy(card, false);
+        });
+      });
       $("requests").appendChild(card);
     }
   } catch {
@@ -457,9 +473,19 @@ async function loadReports() {
         '</div>';
 
       card.querySelectorAll("[data-report-status]").forEach(button => {
-        button.addEventListener("click", () => updateReportStatus(item.id, button.dataset.reportStatus, card));
+        button.addEventListener("click", () => {
+          updateReportStatus(item.id, button.dataset.reportStatus, card).catch(() => {
+            $("reportsStatus").textContent = "تعذر تحديث البلاغ بسبب مشكلة اتصال. حدّث القائمة للتحقق.";
+            setCardBusy(card, false);
+          });
+        });
       });
-      card.querySelector("[data-unpublish]")?.addEventListener("click", () => unpublishFromReport(item, profile, card));
+      card.querySelector("[data-unpublish]")?.addEventListener("click", () => {
+        unpublishFromReport(item, profile, card).catch(() => {
+          $("reportsStatus").textContent = "تعذر إلغاء النشر بسبب مشكلة اتصال. حدّث القائمة للتحقق.";
+          setCardBusy(card, false);
+        });
+      });
       host.appendChild(card);
     }
   } catch {
