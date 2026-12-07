@@ -39,6 +39,17 @@
     <p id="authMessage" class="account-message" role="status" aria-live="polite"></p>
   </section>
 
+  <section class="account-panel account-hidden" id="recoveryPanel">
+    <h2>تعيين كلمة مرور جديدة</h2>
+    <p class="account-muted">أدخل كلمة المرور الجديدة لتتمكن من الدخول إلى حسابك.</p>
+    <form id="passwordRecoveryForm">
+      <label>كلمة المرور الجديدة<input id="newPassword" type="password" minlength="8" autocomplete="new-password" required></label>
+      <label>تأكيد كلمة المرور<input id="confirmNewPassword" type="password" minlength="8" autocomplete="new-password" required></label>
+      <button class="btn full" type="submit">حفظ كلمة المرور</button>
+    </form>
+    <p id="recoveryMessage" class="account-message" role="status" aria-live="polite"></p>
+  </section>
+
   <section class="account-panel account-hidden" id="dashboard">
     <div class="account-head">
       <div><h2>حسابي المهني</h2><p id="accountEmail" class="account-muted"></p></div>
@@ -66,7 +77,7 @@
     <form id="profileForm" class="account-hidden">
       <h3>إدارة ملفي المنشور</h3>
       <p><span class="profile-status approved">ملفك منشور في الدليل</span></p>
-      <p class="account-muted">التعديلات على بيانات ملفك تظهر مباشرة بعد الحفظ. لا تحذف صورك القديمة عند إضافة صور جديدة.</p>
+      <p class="account-muted">أرسل التعديلات للمراجعة أولًا. ستبقى بياناتك الحالية منشورة حتى توافق الإدارة على التحديث. لا تحذف صورك القديمة عند إضافة صور جديدة.</p>
       <label>الاسم أو اسم النشاط<input name="name" required maxlength="120"></label>
       <label>رقم الهاتف أو واتساب<input name="phone" required inputmode="tel" maxlength="30"></label>
       <label>المدينة<input name="city" required maxlength="100"></label>
