@@ -243,7 +243,7 @@ async function updateStatus(id, status) {
   const prompts = {
     approved: "هل تريد الموافقة على الطلب ونشر بيانات الفني أو اعتماد تعديلاته؟",
     rejected: "هل تريد رفض هذا الطلب؟",
-    pending: "هل تريد إعادة الطلب إلى المراجعة وإيقاف نشر الملف المرتبط به؟"
+    pending: "هل تريد إعادة هذا الطلب إلى المراجعة؟"
   };
   const message = prompts[status] || "هل تريد تغيير حالة هذا الطلب؟";
 
