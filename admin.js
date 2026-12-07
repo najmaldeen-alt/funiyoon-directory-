@@ -395,6 +395,85 @@ async function deleteRejectedApplication(item, card) {
   await loadRequests();
 }
 
+async function callReportDeletionFunction(action, payload = {}) {
+  const { data: { session }, error: sessionError } = await client.auth.getSession();
+  if (sessionError || !session?.access_token) {
+    throw new Error("انتهت جلسة الإدارة. سجّل الدخول مرة أخرى.");
+  }
+
+  const response = await fetch(SUPABASE_URL + "/functions/v1/delete-technician-report", {
+    method: "POST",
+    headers: {
+      "apikey": SUPABASE_ANON_KEY,
+      "Authorization": "Bearer " + session.access_token,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ action, ...payload })
+  });
+
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.ok === false) {
+    throw new Error(result.error || "تعذر تنفيذ عملية إدارة البلاغ.");
+  }
+  return result;
+}
+
+async function syncPendingReportCleanups() {
+  const status = $("reportCleanupStatus");
+  const retryButton = $("retryReportCleanupBtn");
+  if (!status) return;
+
+  try {
+    const result = await callReportDeletionFunction("list_pending");
+    const tasks = Array.isArray(result.tasks) ? result.tasks : [];
+    status.textContent = tasks.length
+      ? "صور بانتظار التنظيف: " + tasks.length + ". لم تُحذف أي صورة لم يكتمل التحقق منها."
+      : "لا توجد صور معلقة للتنظيف.";
+    if (retryButton) retryButton.hidden = tasks.length === 0;
+  } catch (error) {
+    status.textContent = "تعذر التحقق من قائمة تنظيف الصور: " + (error.message || "خطأ اتصال.");
+    if (retryButton) retryButton.hidden = true;
+  }
+}
+
+async function deleteReviewedReport(item, card) {
+  if (!["reviewed", "dismissed"].includes(item.status)) return;
+  if (!confirm("سيُحذف سجل البلاغ نهائيًا. وإذا أرفق صورة، فستدخل قائمة تنظيف آمنة ولا تُزال إلا بعد التحقق من أنها تخص هذا البلاغ وحده. هل تريد المتابعة؟")) return;
+
+  setCardBusy(card, true);
+  $("reportsStatus").textContent = "جارٍ حذف البلاغ وإضافة صورته إلى مسار التنظيف الآمن...";
+
+  try {
+    const result = await callReportDeletionFunction("delete_report", { report_id: item.id });
+    $("reportsStatus").textContent = result.cleanup_pending
+      ? "حُذف سجل البلاغ، لكن صورة الدليل ما زالت في قائمة التنظيف وستُعاد محاولة حذفها."
+      : "تم حذف سجل البلاغ بنجاح.";
+    await refreshAll();
+  } catch (error) {
+    $("reportsStatus").textContent = error.message || "تعذر حذف البلاغ. حدّث القائمة للتحقق من حالته.";
+    setCardBusy(card, false);
+  }
+}
+
+async function retryPendingReportCleanups() {
+  const button = $("retryReportCleanupBtn");
+  if (button) button.disabled = true;
+  $("reportCleanupStatus").textContent = "جارٍ إعادة محاولة تنظيف الصور المعلقة...";
+
+  try {
+    const result = await callReportDeletionFunction("retry_pending");
+    $("reportCleanupStatus").textContent = result.pending
+      ? "اكتملت محاولة تنظيف " + result.processed + " صورة. ما زالت هناك " + result.pending + " مهمة معلقة."
+      : "اكتمل تنظيف الصور المعلقة.";
+    if (result.error) $("reportCleanupStatus").textContent += " " + result.error;
+    await loadReports();
+  } catch (error) {
+    $("reportCleanupStatus").textContent = error.message || "تعذرت إعادة المحاولة.";
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 /* تحميل بلاغات الزوار مع ربط مباشر بملف الفني */
 async function loadReports() {
   const status = $("reportsStatus");
@@ -419,6 +498,7 @@ async function loadReports() {
     }
 
     const rows = data || [];
+    await syncPendingReportCleanups();
     const reportPhotoPaths = [...new Set(rows.map(item => item.photo_path).filter(Boolean))];
     const reportPhotoUrls = new Map();
     if (reportPhotoPaths.length) {
@@ -470,6 +550,7 @@ async function loadReports() {
         (item.status !== "reviewed" ? '<button class="approve" type="button" data-report-status="reviewed">تمت المراجعة</button>' : "") +
         (item.status !== "dismissed" ? '<button class="reject" type="button" data-report-status="dismissed">إغلاق البلاغ</button>' : "") +
         (profile?.is_published && profile?.application_id ? '<button class="restore" type="button" data-unpublish="true">إلغاء نشر الملف</button>' : "") +
+        (["reviewed", "dismissed"].includes(item.status) ? '<button class="delete-request" type="button" data-delete-report="true">حذف البلاغ نهائيًا</button>' : "") +
         '</div>';
 
       card.querySelectorAll("[data-report-status]").forEach(button => {
@@ -483,6 +564,12 @@ async function loadReports() {
       card.querySelector("[data-unpublish]")?.addEventListener("click", () => {
         unpublishFromReport(item, profile, card).catch(() => {
           $("reportsStatus").textContent = "تعذر إلغاء النشر بسبب مشكلة اتصال. حدّث القائمة للتحقق.";
+          setCardBusy(card, false);
+        });
+      });
+      card.querySelector("[data-delete-report]")?.addEventListener("click", () => {
+        deleteReviewedReport(item, card).catch(() => {
+          $("reportsStatus").textContent = "تعذر حذف البلاغ. حدّث القائمة للتحقق من الحالة.";
           setCardBusy(card, false);
         });
       });
@@ -587,6 +674,7 @@ async function refreshAll() {
 
 $("refreshBtn").addEventListener("click", refreshAll);
 $("refreshReportsBtn")?.addEventListener("click", loadReports);
+$("retryReportCleanupBtn")?.addEventListener("click", retryPendingReportCleanups);
 $("adminSearch")?.addEventListener("input", () => {
   clearTimeout(adminSearchTimer);
   adminSearchTimer = setTimeout(loadRequests, 300);
