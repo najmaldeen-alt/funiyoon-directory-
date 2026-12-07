@@ -42,10 +42,11 @@
     <a class="logo" href="./"><b>ف</b><span>فنيون وحرفيون<small>خدمات قريبة منك</small></span></a>
     <nav id="nav">
       <a href="./#cats">التخصصات</a>
-      <a href="./#directory">دليل الفنيين</a>
+      <a href="./?area=%D8%B4%D9%85%D8%A7%D9%84%20%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6&q=%D8%B3%D8%A8%D8%A7%D9%83#directory">دليل الفنيين</a>
       <a href="./technician.html">أضف خدمتك</a>
       <a href="./#about">عن الموقع</a>
     </nav>
+    <button id="menuBtn" type="button" aria-label="فتح القائمة" aria-expanded="false">☰</button>
     <a class="topbtn" href="./">الصفحة الرئيسية</a>
   </div>
 </header>
@@ -104,5 +105,17 @@
   </section>
 </main>
 <footer><div class="wrap">© 2026 فنيون وحرفيون — دليل مجاني للخدمات</div></footer>
+<script>
+  const menuButton=document.getElementById("menuBtn");
+  const navigation=document.getElementById("nav");
+  menuButton?.addEventListener("click",()=>{
+    const opened=navigation.classList.toggle("open");
+    menuButton.setAttribute("aria-expanded",String(opened));
+  });
+  navigation?.querySelectorAll("a").forEach(link=>link.addEventListener("click",()=>{
+    navigation.classList.remove("open");
+    menuButton?.setAttribute("aria-expanded","false");
+  }));
+</script>
 </body>
 </html>
