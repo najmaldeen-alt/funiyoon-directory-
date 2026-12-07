@@ -9,6 +9,7 @@ let currentFilter = "pending";
 let cachedProfilesByUserId = new Map();
 let cachedProfilesById = new Map();
 let cachedLivePhotoPaths = new Set();
+let adminSearchTimer = null;
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({
@@ -111,12 +112,19 @@ async function signAllImages(rows) {
   const map = new Map();
   if (!uniquePaths.length) return map;
 
-  const { data, error } = await client.storage.from(BUCKET).createSignedUrls(uniquePaths, 3600);
-  if (error || !Array.isArray(data)) return map;
-
-  data.forEach(row => {
-    if (row?.path && row?.signedUrl) map.set(row.path, row.signedUrl);
-  });
+  for (let start = 0; start < uniquePaths.length; start += 50) {
+    try {
+      const { data, error } = await client.storage
+        .from(BUCKET)
+        .createSignedUrls(uniquePaths.slice(start, start + 50), 3600);
+      if (error || !Array.isArray(data)) continue;
+      data.forEach(row => {
+        if (row?.path && row?.signedUrl) map.set(row.path, row.signedUrl);
+      });
+    } catch {
+      /* تعذر توقيع صورة لا يمنع تحميل بقية الطلبات */
+    }
+  }
   return map;
 }
 
@@ -394,11 +402,18 @@ async function loadReports() {
     const reportPhotoPaths = [...new Set(rows.map(item => item.photo_path).filter(Boolean))];
     const reportPhotoUrls = new Map();
     if (reportPhotoPaths.length) {
-      const { data: signedPhotos } = await client.storage.from(BUCKET).createSignedUrls(reportPhotoPaths, 3600);
-      if (Array.isArray(signedPhotos)) {
-        signedPhotos.forEach(photo => {
-          if (photo?.path && photo?.signedUrl) reportPhotoUrls.set(photo.path, photo.signedUrl);
-        });
+      for (let start = 0; start < reportPhotoPaths.length; start += 50) {
+        try {
+          const { data: signedPhotos, error: signedError } = await client.storage
+            .from(BUCKET)
+            .createSignedUrls(reportPhotoPaths.slice(start, start + 50), 3600);
+          if (signedError || !Array.isArray(signedPhotos)) continue;
+          signedPhotos.forEach(photo => {
+            if (photo?.path && photo?.signedUrl) reportPhotoUrls.set(photo.path, photo.signedUrl);
+          });
+        } catch {
+          /* تبقى البلاغات ظاهرة حتى لو تعذر تحميل بعض الصور */
+        }
       }
     }
     const openCount = rows.filter(item => item.status === "open").length;
@@ -443,6 +458,8 @@ async function loadReports() {
       card.querySelector("[data-unpublish]")?.addEventListener("click", () => unpublishFromReport(item, profile, card));
       host.appendChild(card);
     }
+  } catch {
+    status.textContent = "تعذر تحميل البلاغات بسبب مشكلة اتصال مؤقتة. حاول تحديث القائمة.";
   } finally {
     if (refreshBtn) refreshBtn.disabled = false;
   }
@@ -466,10 +483,17 @@ async function unpublishFromReport(reportItem, profile, card) {
     return;
   }
 
-  await client
+  const { error: reportError } = await client
     .from("technician_reports")
     .update({ status: "reviewed", reviewed_at: new Date().toISOString() })
     .eq("id", reportItem.id);
+
+  if (reportError) {
+    $("reportsStatus").textContent = "أُلغي نشر الملف، لكن تعذر تحديث حالة البلاغ. حدّث القائمة للتحقق.";
+    setCardBusy(card, false);
+    await refreshAll();
+    return;
+  }
 
   await refreshAll();
 }
@@ -533,7 +557,10 @@ async function refreshAll() {
 
 $("refreshBtn").addEventListener("click", refreshAll);
 $("refreshReportsBtn")?.addEventListener("click", loadReports);
-$("adminSearch")?.addEventListener("input", loadRequests);
+$("adminSearch")?.addEventListener("input", () => {
+  clearTimeout(adminSearchTimer);
+  adminSearchTimer = setTimeout(loadRequests, 300);
+});
 
 document.querySelectorAll("[data-filter]").forEach(button => {
   button.addEventListener("click", () => {
