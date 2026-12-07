@@ -391,6 +391,16 @@ async function loadReports() {
     }
 
     const rows = data || [];
+    const reportPhotoPaths = [...new Set(rows.map(item => item.photo_path).filter(Boolean))];
+    const reportPhotoUrls = new Map();
+    if (reportPhotoPaths.length) {
+      const { data: signedPhotos } = await client.storage.from(BUCKET).createSignedUrls(reportPhotoPaths, 3600);
+      if (Array.isArray(signedPhotos)) {
+        signedPhotos.forEach(photo => {
+          if (photo?.path && photo?.signedUrl) reportPhotoUrls.set(photo.path, photo.signedUrl);
+        });
+      }
+    }
     const openCount = rows.filter(item => item.status === "open").length;
     if ($("reportCount")) $("reportCount").textContent = openCount;
     status.textContent = "البلاغات المفتوحة: " + openCount + " — إجمالي المعروض: " + rows.length;
@@ -418,6 +428,9 @@ async function loadReports() {
         '<p><b>التفاصيل:</b> ' + esc(item.details || "—") + '</p>' +
         '<p><b>وسيلة التواصل:</b> ' + esc(item.reporter_contact || "لم يترك وسيلة تواصل") + '</p>' +
         '<p><b>التاريخ:</b> ' + esc(new Date(item.created_at).toLocaleString("ar-SA")) + '</p>' +
+        (item.photo_path && reportPhotoUrls.has(item.photo_path)
+          ? '<div class="report-evidence"><b>صورة الدليل:</b><a href="' + esc(reportPhotoUrls.get(item.photo_path)) + '" target="_blank" rel="noopener noreferrer"><img src="' + esc(reportPhotoUrls.get(item.photo_path)) + '" alt="صورة مرفقة مع البلاغ" loading="lazy"></a></div>'
+          : (item.photo_path ? '<p class="account-muted">تعذر تحميل صورة الدليل.</p>' : '<p class="account-muted">لم تُرفق صورة.</p>')) +
         '<div class="actions">' +
         (item.status !== "reviewed" ? '<button class="approve" type="button" data-report-status="reviewed">تمت المراجعة</button>' : "") +
         (item.status !== "dismissed" ? '<button class="reject" type="button" data-report-status="dismissed">إغلاق البلاغ</button>' : "") +
