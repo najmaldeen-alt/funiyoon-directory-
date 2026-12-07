@@ -236,15 +236,16 @@ async function loadNotifications(userId) {
       button.textContent = "تحديد كمقروء";
       button.addEventListener("click", async () => {
         button.disabled = true;
-        const { error: updateError } = await client.from("technician_notifications")
-          .update({ read_at: new Date().toISOString() })
-          .eq("id", item.id);
-        if (updateError) {
-          button.disabled = false;
-          message("dashboardMessage", "تعذر تحديث حالة الإشعار.", true);
-        } else {
+        try {
+          const { error: updateError } = await client.from("technician_notifications")
+            .update({ read_at: new Date().toISOString() })
+            .eq("id", item.id);
+          if (updateError) throw updateError;
           card.classList.add("is-read");
           button.remove();
+        } catch {
+          message("dashboardMessage", "تعذر تحديث حالة الإشعار بسبب مشكلة اتصال. حاول مرة أخرى.", true);
+          button.disabled = false;
         }
       });
       card.appendChild(button);
