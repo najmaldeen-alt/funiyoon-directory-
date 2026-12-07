@@ -306,39 +306,62 @@ function setCardBusy(card, busy) {
   card?.querySelectorAll("button").forEach(btn => { btn.disabled = busy; });
 }
 
-/* حذف طلب مرفوض وصوره غير المستخدمة في أي ملف منشور */
+/* حذف الطلب المرفوض أولًا، ثم تنظيف الصور التي لم تعد مستخدمة */
 async function deleteRejectedApplication(item, card) {
   if (item.status !== "rejected") return;
-  if (!confirm("سيتم حذف الطلب المرفوض وصوره غير المرتبطة بالملف المنشور نهائيًا. لا يمكن التراجع. هل تريد المتابعة؟")) return;
+  if (!confirm("سيتم حذف الطلب المرفوض نهائيًا، ثم حذف صوره التي لا تستخدمها أي طلبات أو ملفات منشورة. لا يمكن التراجع. هل تريد المتابعة؟")) return;
 
   setCardBusy(card, true);
-  $("adminStatus").textContent = "جارٍ حذف الطلب وصوره...";
+  $("adminStatus").textContent = "جارٍ حذف الطلب المرفوض...";
 
-  const paths = Array.isArray(item.photos) ? item.photos : [];
-  const safePathsToDelete = paths.filter(path => path && !cachedLivePhotoPaths.has(path));
-
-  if (safePathsToDelete.length) {
-    const { error: photoError } = await client.storage.from(BUCKET).remove(safePathsToDelete);
-    if (photoError) {
-      $("adminStatus").textContent = "لم يُحذف الطلب لأن حذف الصور تعذر: " + photoError.message;
-      setCardBusy(card, false);
-      return;
-    }
-  }
-
-  const { error } = await client
+  const { data: deletedRows, error: deleteError } = await client
     .from("technician_applications")
     .delete()
     .eq("id", item.id)
-    .eq("status", "rejected");
+    .eq("status", "rejected")
+    .select("id");
 
-  if (error) {
-    $("adminStatus").textContent = "تعذر حذف سجل الطلب: " + error.message;
+  if (deleteError) {
+    $("adminStatus").textContent = "تعذر حذف سجل الطلب: " + deleteError.message;
     setCardBusy(card, false);
     return;
   }
 
-  $("adminStatus").textContent = "تم حذف الطلب المرفوض بنجاح.";
+  if (!deletedRows?.length) {
+    $("adminStatus").textContent = "لم يُحذف الطلب؛ ربما تغيرت حالته أو حُذف مسبقًا. حدّث القائمة.";
+    await loadRequests();
+    return;
+  }
+
+  const paths = Array.isArray(item.photos) ? item.photos.filter(Boolean) : [];
+  const { data: remainingApplications, error: referenceError } = await client
+    .from("technician_applications")
+    .select("photos");
+
+  if (referenceError) {
+    $("adminStatus").textContent = "حُذف الطلب، لكن تعذر التحقق من الصور المشتركة؛ لم نحذف أي صور لتجنب إتلاف طلب آخر.";
+    await loadRequests();
+    return;
+  }
+
+  const referencedPaths = new Set(cachedLivePhotoPaths);
+  (remainingApplications || []).forEach(application => {
+    if (Array.isArray(application.photos)) {
+      application.photos.forEach(path => { if (path) referencedPaths.add(path); });
+    }
+  });
+
+  const safePathsToDelete = paths.filter(path => !referencedPaths.has(path));
+  if (safePathsToDelete.length) {
+    const { error: photoError } = await client.storage.from(BUCKET).remove(safePathsToDelete);
+    if (photoError) {
+      $("adminStatus").textContent = "حُذف الطلب، لكن تعذر تنظيف بعض صوره غير المستخدمة: " + photoError.message;
+      await loadRequests();
+      return;
+    }
+  }
+
+  $("adminStatus").textContent = "تم حذف الطلب المرفوض وتنظيف صوره غير المستخدمة بنجاح.";
   await loadRequests();
 }
 
