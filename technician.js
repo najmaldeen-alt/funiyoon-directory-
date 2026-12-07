@@ -6,7 +6,7 @@ const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = id => document.getElementById(id);
 let currentUser = null;
 let currentProfile = null;
-let recoveryMode = new URLSearchParams(window.location.search).get('mode') === 'recovery';
+let recoveryMode = new URLSearchParams(window.location.search).get('mode') === 'recovery' || window.location.hash.includes('type=recovery');
 const AUTH_REDIRECT_URL = new URL("./technician.html", window.location.href).href;
 
 function message(id, text, isError=false) {
@@ -205,7 +205,7 @@ $("loginForm").addEventListener("submit",async e=>{
 $("resetPassword").addEventListener("click",async()=>{
   const email=$("loginEmail").value.trim();
   if(!email) { message("authMessage","اكتب بريدك الإلكتروني أولًا لإرسال رابط إعادة التعيين.",true); return; }
-  const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:AUTH_REDIRECT_URL+'?mode=recovery'});
+  const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:AUTH_REDIRECT_URL});
   message("authMessage",error?"تعذر إرسال الرابط: "+error.message:"إذا كان البريد مسجلًا، فسيصلك رابط إعادة تعيين كلمة المرور.");
 });
 $("logoutBtn").addEventListener("click",async()=>{
