@@ -45,6 +45,9 @@ function friendlyError(err, fallback = "حدث خطأ غير متوقع، يرج
   if (msg.includes("invalid login credentials")) return "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
   if (msg.includes("email not confirmed")) return "يرجى تأكيد بريدك الإلكتروني عبر الرابط المرسل إليك أولًا.";
   if (msg.includes("user already registered")) return "هذا البريد الإلكتروني مسجل بالفعل. يمكنك تسجيل الدخول.";
+  if (msg.includes("technician_applications_one_pending_per_user") || msg.includes("duplicate key value violates unique constraint")) {
+    return "لديك طلب قيد المراجعة بالفعل. انتظر نتيجة الإدارة قبل إرسال طلب جديد.";
+  }
   if (msg.includes("password should be at least")) return "يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.";
   if (msg.includes("rate limit") || msg.includes("too many requests")) return "تم إرسال محاولات كثيرة مؤقتًا، يرجى الانتظار قليلًا.";
   if (msg.includes("network") || msg.includes("failed to fetch")) return "تعذر الاتصال بالخادم، تحقق من اتصالك بالإنترنت.";
@@ -264,6 +267,19 @@ function readForm(form) {
 
   if (!data.name || !data.phone || !data.city || !data.areas.length || !data.categories.length) {
     throw userError("يرجى إكمال الاسم والهاتف والمدينة والأحياء والتخصصات.");
+  }
+
+  if (data.name.length > 120 || data.phone.length > 30 || data.city.length > 100) {
+    throw userError("تأكد من أن الاسم لا يتجاوز 120 حرفًا، والهاتف 30، والمدينة 100.");
+  }
+  if (data.areas.length > 20 || data.areas.some(item => item.length > 80)) {
+    throw userError("يمكنك إدخال 20 حيًا كحد أقصى، وبحد 80 حرفًا لكل حي.");
+  }
+  if (data.categories.length > 20 || data.categories.some(item => item.length > 80)) {
+    throw userError("يمكنك إدخال 20 تخصصًا كحد أقصى، وبحد 80 حرفًا لكل تخصص.");
+  }
+  if (data.description.length > 1200) {
+    throw userError("وصف الخدمات لا يمكن أن يتجاوز 1200 حرف.");
   }
 
   const digitsCount = data.phone.replace(/\D/g, "").length;
