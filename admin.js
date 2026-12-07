@@ -95,6 +95,8 @@ $("loginForm").addEventListener("submit", async event => {
       $("loginStatus").textContent = "";
       await refreshAll();
     }
+  } catch (error) {
+    $("loginStatus").textContent = safeAdminError(error, "تعذر إكمال تسجيل الدخول حاليًا.");
   } finally {
     if (submitBtn) submitBtn.disabled = false;
   }
@@ -305,6 +307,8 @@ async function loadRequests() {
       card.querySelector("[data-delete]")?.addEventListener("click", () => deleteRejectedApplication(item, card));
       $("requests").appendChild(card);
     }
+  } catch {
+    $("adminStatus").textContent = "تعذر تحميل السجلات بسبب مشكلة اتصال مؤقتة. حاول تحديث القائمة.";
   } finally {
     if (refreshBtn) refreshBtn.disabled = false;
   }
@@ -572,17 +576,32 @@ document.querySelectorAll("[data-filter]").forEach(button => {
 
 /* تسجيل الخروج */
 $("logoutBtn").addEventListener("click", async () => {
-  await client.auth.signOut();
-  showLogin();
-  $("loginStatus").textContent = "تم تسجيل الخروج.";
+  const button = $("logoutBtn");
+  button.disabled = true;
+  try {
+    const { error } = await client.auth.signOut();
+    if (error) throw error;
+    showLogin();
+    $("loginStatus").textContent = "تم تسجيل الخروج.";
+  } catch (error) {
+    $("reportsStatus").textContent = safeAdminError(error, "تعذر تسجيل الخروج. حاول مرة أخرى.");
+  } finally {
+    button.disabled = false;
+  }
 });
 
 /* بدء الصفحة */
 (async function start() {
-  const { data } = await client.auth.getSession();
-  if (data.session && await checkAdmin()) {
-    await refreshAll();
-  } else {
+  try {
+    const { data, error } = await client.auth.getSession();
+    if (error) throw error;
+    if (data.session && await checkAdmin()) {
+      await refreshAll();
+    } else {
+      showLogin();
+    }
+  } catch (error) {
     showLogin();
+    $("loginStatus").textContent = safeAdminError(error, "تعذر تهيئة لوحة الإدارة. تحقق من الاتصال ثم أعد المحاولة.");
   }
 })();
