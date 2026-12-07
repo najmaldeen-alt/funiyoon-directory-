@@ -236,6 +236,8 @@
     </select></label>
     <label>تفاصيل إضافية (اختياري)<textarea id="reportDetails" rows="3" maxlength="700" placeholder="اشرح المشكلة باختصار"></textarea></label>
     <label>وسيلة تواصل معك (اختياري)<input id="reportContact" maxlength="120" placeholder="بريد أو رقم هاتف"></label>
+     <label>صورة توضيحية (اختياري، حتى 5 ميجابايت)<input id="reportEvidence" type="file" accept="image/*" capture="environment"></label>
+     <small class="report-hint">يمكنك التقاط صورة بالكاميرا أو اختيار صورة من جهازك. إرسال البلاغ لا يتطلب صورة.</small>
     <label class="report-honeypot" aria-hidden="true">اترك هذا الحقل فارغًا<input id="reportWebsite" tabindex="-1" autocomplete="off"></label>
     <p id="reportStatus" role="status" aria-live="polite"></p>
     <button class="btn full" type="submit">إرسال البلاغ</button>
