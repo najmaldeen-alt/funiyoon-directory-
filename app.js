@@ -340,6 +340,13 @@ async function loadWorkers() {
 /* تشغيل الموقع */
 async function startApp() {
   setupCategories();
+  const pageParams = new URLSearchParams(window.location.search);
+  if (pageParams.has("q") && $("q")) $("q").value = pageParams.get("q") || "";
+  if (pageParams.has("area") && $("area")) $("area").value = pageParams.get("area") || "";
+  if (pageParams.has("cat") && $("cat")) {
+    $("cat").value = pageParams.get("cat") || "";
+    chosen = $("cat").value;
+  }
 
   $("searchBtn")?.addEventListener("click", () => { render(); $("directory")?.scrollIntoView({behavior:"smooth"}); });
   $("q")?.addEventListener("input", render);
