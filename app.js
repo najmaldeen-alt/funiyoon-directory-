@@ -211,10 +211,11 @@ async function attachPhotoUrls(items) {
 
 /* البحث بجميع كلمات العبارة، مع توسيع مرادفات كل كلمة */
 function searchMatches(allText, query) {
-  const phrase = expandSearchTerms(query);
-  if (phrase.some(term => allText.includes(term))) return true;
+  const normalizedQuery = normalizeSearchText(query);
+  const phrase = expandSearchTerms(normalizedQuery);
+  if (phrase.some(term => term === normalizedQuery && allText.includes(term))) return true;
   const ignored = new Set(["فني","فنيون","حرفي","حرفيون","في","من","الى","ال"]);
-  const tokens = normalizeSearchText(query).split(" ").filter(token => token && !ignored.has(token));
+  const tokens = normalizedQuery.split(" ").filter(token => token && !ignored.has(token));
   return tokens.length > 0 && tokens.every(token => {
     const variants = expandSearchTerms(token);
     return variants.some(term => allText.includes(term));
