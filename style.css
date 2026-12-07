@@ -1,6 +1,7 @@
 /* تحديث بصري شامل مع الحفاظ على مكونات الموقع الحالية */
 :root{--green:#146b50;--green-dark:#0d4939;--mint:#eaf5ee;--ink:#19352b;--muted:#66786f;--line:#e1ebe4;--paper:#fff;--surface:#f5f8f5;--shadow:0 14px 38px rgba(18,55,38,.08)}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{scroll-behavior:smooth;scroll-padding-top:88px}
 body{margin:0;font-family:Tajawal,system-ui,sans-serif;color:var(--ink);line-height:1.75;background:var(--paper)}
 button,input,select,textarea{font:inherit}
@@ -78,10 +79,11 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none}
 .admin-box label{display:block;margin:12px 0}
 .admin-box input,.admin-search input{display:block;width:100%;padding:12px;margin-top:6px;border:1px solid #dfe9e3;border-radius:9px;font:15px Tajawal}
 .request img{width:110px;height:110px;object-fit:cover;border-radius:10px;margin:5px}
-.actions{display:flex;gap:10px;flex-wrap:wrap}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
 .actions button{border:0;border-radius:9px;padding:10px 18px;font:700 14px Tajawal;cursor:pointer}
 .actions .approve{background:#16834a;color:white}.actions .reject{background:#b83232;color:white}.actions .restore{background:#315d83;color:white}
 #adminStatus,#loginStatus{color:var(--green);font-weight:700}
+#adminStatus{margin-top:12px}
 .admin-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
 .admin-stats>div{background:#f0f7f2;border:1px solid #dfede3;border-radius:12px;padding:12px;text-align:center}
 .admin-stats b{display:block;font-size:25px;color:var(--green)}.admin-stats span{font-size:12px;color:#64776b}
@@ -252,7 +254,6 @@ footer{background:#082f25}
  .worker{gap:11px}
 }
 
-
 /* بوابة حساب الفني ولوحة ملفه */
 .account-page{min-height:100vh;background:linear-gradient(135deg,#f2f8f3,#e8f2eb);padding:28px 0 60px}
 .account-wrap{width:min(760px,calc(100% - 28px));margin:auto}
@@ -295,3 +296,41 @@ footer{background:#082f25}
 .report-close{border:0;background:#f2f6f3;color:#52675a;width:36px;height:36px;border-radius:50%;font-size:24px;cursor:pointer}
 .report-honeypot{position:absolute!important;right:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
 #reportStatus{font-size:13px;color:#176b50;line-height:1.7;margin:0}
+
+/* تحسينات ومكونات إضافية - ديسمبر 2026 */
+.cats-info{margin-top:26px}
+.search-actions{display:flex;gap:8px;align-items:end}
+.btn-reset{min-height:48px}
+.empty-actions{margin-top:14px}
+
+.worker-photo{cursor:pointer}
+.worker-gallery-btn{border:1px solid #d5e6db;background:#f7fbf8;color:#17664c;border-radius:9px;padding:8px 12px;font:700 12px Tajawal;cursor:pointer;min-height:40px}
+.worker-gallery-btn:hover{background:#eaf5ee}
+
+.gallery-dialog{width:min(680px,calc(100% - 24px))}
+.gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-top:14px}
+.gallery-item{display:block;border-radius:12px;overflow:hidden;border:1px solid var(--line);aspect-ratio:1/1;background:#f4f8f5}
+.gallery-item img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* معاينة وإدارة صور الفني */
+.photo-preview-grid{margin:12px 0;padding:12px;background:#f7fbf8;border:1px solid var(--line);border-radius:12px}
+.photo-preview-title{margin:0 0 10px}
+.photo-preview-list{display:flex;flex-wrap:wrap;gap:10px}
+.photo-chip{display:flex;flex-direction:column;align-items:center;gap:6px;width:92px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px}
+.photo-chip img{width:78px;height:78px;object-fit:cover;border-radius:8px;display:block}
+.photo-chip span{font-size:12px;color:var(--muted);padding:20px 0}
+.photo-remove-btn{border:1px solid #f0caca;background:#fff2f2;color:#a12e2e;border-radius:7px;padding:4px 8px;font:700 11px Tajawal;cursor:pointer;width:100%}
+
+/* توحيد وتحسين لوحة الإدارة */
+.admin-body{background:#f4f6f5}
+.admin-stats-grid{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}
+.status-pills{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.status-pill.edit{background:#e7f0fb;color:#1e4d8c}
+.edit-diff{background:#f7fbf8;border:1px solid #d6e7dc;border-radius:10px;padding:12px;margin:10px 0;font-size:13px}
+.edit-diff p{margin:4px 0}
+
+@media(max-width:650px){
+  .search-actions{flex-direction:row}
+  .search-actions .btn{flex:1}
+  .gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

@@ -9,9 +9,13 @@
   <link rel="canonical" href="https://najmaldeen-alt.github.io/funiyoon-directory-/north-riyadh.html">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ar_AR">
+  <meta property="og:site_name" content="فنيون وحرفيون بالقرب منك">
   <meta property="og:title" content="فني تمديدات صحية وكهرباء في شمال الرياض">
   <meta property="og:description" content="دليل محلي للتعرف على ملف فني التمديدات الصحية والكهرباء المدرج في شمال الرياض والتواصل المباشر.">
   <meta property="og:url" content="https://najmaldeen-alt.github.io/funiyoon-directory-/north-riyadh.html">
+  <meta property="og:image" content="https://najmaldeen-alt.github.io/funiyoon-directory-/images/social-preview.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://najmaldeen-alt.github.io/funiyoon-directory-/images/social-preview.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
@@ -40,13 +44,13 @@
 <header>
   <div class="wrap head">
     <a class="logo" href="./"><b>ف</b><span>فنيون وحرفيون<small>خدمات قريبة منك</small></span></a>
+    <button id="menuBtn" type="button" aria-label="القائمة" aria-expanded="false" aria-controls="nav">☰</button>
     <nav id="nav">
       <a href="./#cats">التخصصات</a>
-      <a href="./?area=%D8%B4%D9%85%D8%A7%D9%84%20%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6&q=%D8%B3%D8%A8%D8%A7%D9%83#directory">دليل الفنيين</a>
+      <a href="./#directory">دليل الفنيين</a>
       <a href="./technician.html">أضف خدمتك</a>
       <a href="./#about">عن الموقع</a>
     </nav>
-    <button id="menuBtn" type="button" aria-label="فتح القائمة" aria-expanded="false">☰</button>
     <a class="topbtn" href="./">الصفحة الرئيسية</a>
   </div>
 </header>
@@ -56,7 +60,7 @@
       <span class="eyebrow">دليل خدمات محلي · شمال الرياض</span>
       <h1>فني تمديدات صحية وكهرباء<br><em>في شمال الرياض</em></h1>
       <p>تصفح الدليل للتعرّف على ملف مقدم الخدمة المدرج لهذه الفئة والمنطقة، ثم تواصل معه مباشرة للاستفسار عن الخدمة والتفاصيل.</p>
-      <a class="btn" href="./#directory">عرض ملف الفني والتواصل</a>
+      <a class="btn" href="./?area=%D8%B4%D9%85%D8%A7%D9%84%20%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6&cats=%D8%B3%D8%A8%D8%A7%D9%83%D8%A9,%D9%83%D9%87%D8%B1%D8%A8%D8%A7%D8%A1#directory">عرض فنيي شمال الرياض والتواصل</a>
       <a class="btn light" href="./">العودة إلى الدليل</a>
     </div>
   </section>
@@ -83,7 +87,7 @@
         <li><strong>منطقة الخدمة المسجلة:</strong> شمال الرياض.</li>
       </ul>
       <p>يعرض الدليل ملف مقدم الخدمة الذي سجل هذين التخصصين في هذه المنطقة. الإدراج في الدليل لا يمثل ضمانًا لجودة العمل أو اعتمادًا مهنيًا؛ تواصل مباشرة للتحقق من نطاق الخدمة والتكلفة وموعد التنفيذ قبل الاتفاق.</p>
-      <a class="btn" href="./#directory">مشاهدة ملف مقدم الخدمة ووسائل التواصل</a>
+      <a class="btn" href="./?area=%D8%B4%D9%85%D8%A7%D9%84%20%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6&cats=%D8%B3%D8%A8%D8%A7%D9%83%D8%A9,%D9%83%D9%87%D8%B1%D8%A8%D8%A7%D8%A1#directory">مشاهدة ملف مقدم الخدمة ووسائل التواصل</a>
     </div>
   </section>
 
@@ -106,16 +110,20 @@
 </main>
 <footer><div class="wrap">© 2026 فنيون وحرفيون — دليل مجاني للخدمات</div></footer>
 <script>
-  const menuButton=document.getElementById("menuBtn");
-  const navigation=document.getElementById("nav");
-  menuButton?.addEventListener("click",()=>{
-    const opened=navigation.classList.toggle("open");
-    menuButton.setAttribute("aria-expanded",String(opened));
+(function(){
+  var btn=document.getElementById("menuBtn"), nav=document.getElementById("nav");
+  if(!btn||!nav) return;
+  btn.addEventListener("click",function(){
+    var open=nav.classList.toggle("open");
+    btn.setAttribute("aria-expanded",open?"true":"false");
   });
-  navigation?.querySelectorAll("a").forEach(link=>link.addEventListener("click",()=>{
-    navigation.classList.remove("open");
-    menuButton?.setAttribute("aria-expanded","false");
-  }));
+  nav.querySelectorAll("a").forEach(function(a){
+    a.addEventListener("click",function(){
+      nav.classList.remove("open");
+      btn.setAttribute("aria-expanded","false");
+    });
+  });
+})();
 </script>
 </body>
 </html>

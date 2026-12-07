@@ -1,7 +1,6 @@
 /* إعدادات Supabase */
 const SUPABASE_URL = "https://sgclvofeonulndanlpcg.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_T7cUFsqXKav3L90kO5IAJQ_t8OSQZWG";
-
 const BUCKET = "technician-photos";
 
 const categories = [
@@ -19,7 +18,7 @@ const categories = [
   ["أخرى", "tools"]
 ];
 
-/* أيقونات SVG محلية خفيفة بدل الرموز التعبيرية */
+/* أيقونات SVG محلية خفيفة */
 const categoryIcons = {
   bolt: '<path d="M13 2 4 14h6l-1 8 11-13h-7l1-7Z"/>',
   pipe: '<path d="M4 4v6a4 4 0 0 0 4 4h8a4 4 0 0 1 4 4v4M2 4h4M2 2v4M18 18h4M18 16v4"/>',
@@ -40,6 +39,10 @@ const $ = id => document.getElementById(id);
 let supabaseClient = null;
 let workers = [];
 let chosen = "";
+let multiCats = [];
+let isLoaded = false;
+let loadError = "";
+const signedUrlCache = new Map();
 
 /* تحميل مكتبة Supabase */
 function loadSupabaseLibrary() {
@@ -50,13 +53,9 @@ function loadSupabaseLibrary() {
     }
 
     const script = document.createElement("script");
-    script.src =
-      "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0";
-
+    script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0";
     script.onload = resolve;
-    script.onerror = () =>
-      reject(new Error("تعذر تحميل مكتبة Supabase"));
-
+    script.onerror = () => reject(new Error("تعذر الاتصال بخدمة البيانات."));
     document.head.appendChild(script);
   });
 }
@@ -72,17 +71,34 @@ function esc(value) {
   }[c]));
 }
 
-/* تحويل النص إلى قائمة */
-function splitList(value) {
-  return String(value || "")
-    .split(/[,،\n]/)
-    .map(x => x.trim())
-    .filter(Boolean);
+/* تحويل الأرقام العربية والفارسية إلى إنجليزية */
+function toWesternDigits(value) {
+  return String(value ?? "")
+    .replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
 }
 
-/* توحيد كتابة العربية حتى يعمل البحث مع اختلاف الهمزات والتاء المربوطة */
+/* تنسيق أرقام الهواتف السعودية للاتصال وواتساب */
+function normalizeSaudiPhone(raw) {
+  const western = toWesternDigits(raw);
+  const tel = western.replace(/[^\d+]/g, "");
+  let digits = tel.replace(/\D/g, "");
+
+  if (digits.startsWith("00966")) digits = digits.slice(2);
+  if (digits.startsWith("96605") && digits.length >= 13) {
+    digits = "966" + digits.slice(4);
+  } else if (digits.startsWith("05") && digits.length === 10) {
+    digits = "966" + digits.slice(1);
+  } else if (digits.startsWith("5") && digits.length === 9) {
+    digits = "966" + digits;
+  }
+
+  return { tel, whatsapp: digits };
+}
+
+/* توحيد كتابة العربية حتى يعمل البحث مع اختلاف الهمزات والتاء المربوطة والأرقام */
 function normalizeSearchText(value) {
-  return String(value ?? "")
+  return toWesternDigits(value)
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[أإآٱ]/g, "ا")
@@ -94,28 +110,37 @@ function normalizeSearchText(value) {
     .trim();
 }
 
-/* مرادفات شائعة للتخصصات: السباكة والتمديدات الصحية مثلًا */
-function expandSearchTerms(value) {
-  const term = normalizeSearchText(value);
-  const groups = [
-    ["سباك", "سباكه", "تمديدات صحيه", "صحي", "صحيه"],
-    ["كهربائي", "كهرباء", "تمديدات كهربائيه"],
-    ["تكييف", "تبريد", "مكيف", "مكيفات"],
-    ["نجار", "نجاره"],
-    ["دهان", "دهانات", "صبغ"],
-    ["حداد", "حداده"],
-    ["اجهزه منزليه", "اجهزه", "صيانه اجهزه"],
-    ["تنظيف", "نظافه"],
-    ["نقل عفش", "اثاث"],
-    ["بناء", "ترميم", "مقاولات"],
-    ["ستائر", "ديكور"]
-  ];
-  const group = groups.find(items => items.some(item => term === item || term.includes(item)));
-  return group || (term ? [term] : []);
+const synonymGroups = [
+  ["سباك", "سباكه", "تمديدات صحيه", "صحي", "صحيه", "ادوات صحيه"],
+  ["كهربائي", "كهرباء", "تمديدات كهربائيه", "اعمال كهربائيه", "كهربا"],
+  ["تكييف", "تبريد", "مكيف", "مكيفات", "تكييف وتبريد"],
+  ["نجار", "نجاره", "خشب", "ابواب"],
+  ["دهان", "دهانات", "صبغ", "بويه"],
+  ["حداد", "حداده", "لحام"],
+  ["اجهزه منزليه", "اجهزه", "صيانه اجهزه", "غسالات", "ثلاجات"],
+  ["تنظيف", "نظافه", "تنظيف منازل"],
+  ["نقل عفش", "نقل", "عفش", "اثاث", "نقل اثاث"],
+  ["بناء", "ترميم", "مقاولات", "بناء وترميم"],
+  ["ستائر", "ديكور", "ستائر وديكور"],
+  ["اخري", "اخرى", "متنوع"]
+];
+
+/* مرادفات التخصصات */
+function expandTerm(token) {
+  const term = normalizeSearchText(token);
+  if (!term) return [];
+  const matches = new Set([term]);
+
+  for (const group of synonymGroups) {
+    if (group.some(item => item === term || (term.length >= 3 && (item.includes(term) || term.includes(item))))) {
+      group.forEach(item => matches.add(item));
+    }
+  }
+  return Array.from(matches);
 }
 
 function matchesCategory(workerCategories, selectedCategory) {
-  const terms = expandSearchTerms(selectedCategory);
+  const terms = expandTerm(selectedCategory);
   return workerCategories.some(category => {
     const value = normalizeSearchText(category);
     return terms.some(term => value.includes(term) || term.includes(value));
@@ -124,23 +149,21 @@ function matchesCategory(workerCategories, selectedCategory) {
 
 /* إنشاء اتصال قاعدة البيانات */
 async function connectDatabase() {
-  if (SUPABASE_ANON_KEY === "ضع_مفتاح_anon_هنا") {
-    throw new Error("لم تضع مفتاح Supabase العام في app.js");
-  }
-
   await loadSupabaseLibrary();
+  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+}
 
-  supabaseClient = window.supabase.createClient(
-    SUPABASE_URL,
-    SUPABASE_ANON_KEY
-  );
+/* مزامنة التظليل البصري على شبكة التخصصات */
+function syncCategoryButtons(activeCategory) {
+  document.querySelectorAll(".category").forEach(item => {
+    item.classList.toggle("active", Boolean(activeCategory) && item.dataset.cat === activeCategory);
+  });
 }
 
 /* إعداد قائمة التخصصات */
 function setupCategories() {
   const select = $("cat");
   const grid = $("categoryGrid");
-
   if (!select || !grid) return;
 
   categories.forEach(([name, icon]) => {
@@ -152,18 +175,14 @@ function setupCategories() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "category";
+    button.dataset.cat = name;
     button.innerHTML = `<b><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${categoryIcons[icon]}</svg></b><span>${esc(name)}</span>`;
 
     button.onclick = () => {
+      multiCats = [];
       chosen = chosen === name ? "" : name;
       select.value = chosen;
-
-      document.querySelectorAll(".category").forEach(item => {
-        item.classList.remove("active");
-      });
-
-      if (chosen) button.classList.add("active");
-
+      syncCategoryButtons(chosen);
       render();
       $("directory")?.scrollIntoView({ behavior: "smooth" });
     };
@@ -172,54 +191,134 @@ function setupCategories() {
   });
 }
 
-/* تحويل الأرقام العربية والفارسية وتوحيد أرقام الجوال السعودية */
-function normalizePhone(value) {
-  const arabic = "٠١٢٣٤٥٦٧٨٩";
-  const persian = "۰۱۲۳۴۵۶۷۸۹";
-  let digits = String(value || "").replace(/[٠-٩۰-۹]/g, ch => {
-    const ai = arabic.indexOf(ch);
-    return String(ai >= 0 ? ai : persian.indexOf(ch));
-  }).replace(/\D/g, "");
-  if (digits.startsWith("00966")) digits = digits.slice(2);
-  if (digits.startsWith("9660")) digits = "966" + digits.slice(4);
-  else if (digits.startsWith("05") && digits.length === 10) digits = "966" + digits.slice(1);
-  else if (digits.startsWith("5") && digits.length === 9) digits = "966" + digits;
-  return digits;
-}
+/* توقيع دفعة من الصور بطلب واحد مع كاش في الذاكرة */
+async function batchSignPaths(paths) {
+  const uniqueMissing = [...new Set(paths.filter(p => p && !signedUrlCache.has(p)))];
+  if (!uniqueMissing.length) return;
 
-/* تحميل صور الملفات المنشورة بطلب مجمع بدل طلب منفصل لكل صورة */
-async function attachPhotoUrls(items) {
-  const paths = items.map(item => Array.isArray(item.photos) ? item.photos[0] : "").filter(Boolean);
-  if (!paths.length) return items.map(item => ({...item, photoUrl:""}));
-  const {data,error} = await supabaseClient.storage.from(BUCKET).createSignedUrls(paths,3600);
-  const byPath = new Map();
-  if (!error && Array.isArray(data)) {
-    let i=0;
-    for (const item of items) {
-      const path=Array.isArray(item.photos)?item.photos[0]:"";
-      if(path) {
-        const result=data[i++];
-        byPath.set(path,result?.signedUrl||"");
-      }
+  const { data, error } = await supabaseClient
+    .storage
+    .from(BUCKET)
+    .createSignedUrls(uniqueMissing, 3600);
+
+  if (error || !Array.isArray(data)) return;
+
+  for (const row of data) {
+    if (row?.path && row?.signedUrl) {
+      signedUrlCache.set(row.path, row.signedUrl);
     }
   }
-  return items.map(item => {
-    const path=Array.isArray(item.photos)?item.photos[0]:"";
-    return {...item,photoUrl:path?(byPath.get(path)||""):""};
-  });
 }
 
-/* البحث بجميع كلمات العبارة، مع توسيع مرادفات كل كلمة */
-function searchMatches(allText, query) {
-  const normalizedQuery = normalizeSearchText(query);
-  const phrase = expandSearchTerms(normalizedQuery);
-  if (phrase.some(term => term === normalizedQuery && allText.includes(term))) return true;
-  const ignored = new Set(["فني","فنيون","حرفي","حرفيون","في","من","الى","ال"]);
-  const tokens = normalizedQuery.split(" ").filter(token => token && !ignored.has(token));
-  return tokens.length > 0 && tokens.every(token => {
-    const variants = expandSearchTerms(token);
-    return variants.some(term => allText.includes(term));
-  });
+/* فتح معرض صور أعمال الفني */
+async function openGallery(worker) {
+  const dialog = $("galleryDialog");
+  const grid = $("galleryGrid");
+  const status = $("galleryStatus");
+  if (!dialog || !grid || !status) return;
+
+  $("galleryTitle").textContent = "صور أعمال " + (worker.name || "الفني");
+  grid.innerHTML = "";
+  status.textContent = "جارٍ تحميل الصور...";
+  dialog.showModal();
+
+  const paths = Array.isArray(worker.photos) ? worker.photos.filter(Boolean) : [];
+  if (!paths.length) {
+    status.textContent = "لا توجد صور مرفقة لهذا الملف.";
+    return;
+  }
+
+  try {
+    await batchSignPaths(paths);
+    const urls = paths.map(p => signedUrlCache.get(p)).filter(Boolean);
+    if (!urls.length) {
+      status.textContent = "تعذر تحميل الصور حاليًا.";
+      return;
+    }
+    status.textContent = `عدد الصور المعروضة: ${urls.length}`;
+    urls.forEach((url, index) => {
+      const link = document.createElement("a");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.className = "gallery-item";
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = `عمل ${index + 1} للفني ${worker.name || ""}`;
+      img.loading = "lazy";
+      link.appendChild(img);
+      grid.appendChild(link);
+    });
+  } catch {
+    status.textContent = "حدث خطأ أثناء عرض الصور.";
+  }
+}
+
+/* إعادة ضبط البحث */
+function resetFilters() {
+  if ($("q")) $("q").value = "";
+  if ($("area")) $("area").value = "";
+  if ($("cat")) $("cat").value = "";
+  chosen = "";
+  multiCats = [];
+  syncCategoryButtons("");
+  render();
+}
+
+/* تحديث حالة التحميل والفراغ والخطأ */
+function updateDirectoryState(filteredCount) {
+  const loadingEl = $("loading");
+  const emptyEl = $("empty");
+  const countEl = $("count");
+  const resetBtn = $("resetSearchBtn");
+
+  const hasFilters = Boolean(
+    ($("q")?.value || "").trim() ||
+    ($("area")?.value || "").trim() ||
+    chosen ||
+    ($("cat")?.value || "") ||
+    multiCats.length
+  );
+
+  if (resetBtn) resetBtn.hidden = !hasFilters;
+
+  if (!isLoaded) {
+    if (loadingEl) loadingEl.hidden = false;
+    if (emptyEl) emptyEl.hidden = true;
+    if (countEl) countEl.textContent = "جارٍ التحميل...";
+    return;
+  }
+
+  if (loadingEl) loadingEl.hidden = true;
+  if (countEl) countEl.textContent = filteredCount + " فني";
+
+  if (!emptyEl) return;
+
+  if (loadError) {
+    emptyEl.hidden = false;
+    $("emptyTitle").textContent = "تعذر تحميل الدليل";
+    $("emptyDesc").textContent = loadError;
+    $("emptyActions").innerHTML = '<button type="button" class="btn light" id="retryLoadBtn">إعادة المحاولة</button>';
+    $("retryLoadBtn")?.addEventListener("click", reloadWorkers);
+    return;
+  }
+
+  if (filteredCount > 0) {
+    emptyEl.hidden = true;
+    return;
+  }
+
+  emptyEl.hidden = false;
+  if (workers.length === 0) {
+    $("emptyTitle").textContent = "لا توجد ملفات منشورة حاليًا";
+    $("emptyDesc").textContent = "لم تتم إضافة فنيين معتمدين إلى الدليل بعد.";
+    $("emptyActions").innerHTML = '<a class="btn light" href="technician.html">أضف أول فني</a>';
+  } else {
+    $("emptyTitle").textContent = "لا توجد نتائج مطابقة لبحثك";
+    $("emptyDesc").textContent = "جرّب تغيير كلمات البحث أو الحي أو اختيار تخصص آخر.";
+    $("emptyActions").innerHTML = '<button type="button" class="btn light" id="clearEmptyFiltersBtn">عرض جميع الفنيين</button>';
+    $("clearEmptyFiltersBtn")?.addEventListener("click", resetFilters);
+  }
 }
 
 /* عرض الفنيين المعتمدين فقط */
@@ -227,29 +326,42 @@ function render() {
   const container = $("workers");
   if (!container) return;
 
-  const q = ($("q")?.value || "").trim();
-  const area = ($("area")?.value || "").trim().toLowerCase();
+  const qRaw = ($("q")?.value || "").trim();
+  const areaRaw = ($("area")?.value || "").trim();
   const cat = chosen || ($("cat")?.value || "");
+
+  const qTokens = normalizeSearchText(qRaw).split(" ").filter(Boolean);
+  const areaTokens = normalizeSearchText(areaRaw).split(" ").filter(Boolean);
 
   const list = workers.filter(w => {
     const cs = Array.isArray(w.categories) ? w.categories : [];
     const ar = Array.isArray(w.areas) ? w.areas.join(" ") : "";
+    const { tel, whatsapp } = normalizeSaudiPhone(w.phone);
 
     const all = normalizeSearchText([
       w.name,
       w.city,
       ar,
       w.description,
+      tel,
+      whatsapp,
       ...cs
     ].join(" "));
 
-    
-    const normalizedArea = normalizeSearchText(area);
-    const normalizedLocation = normalizeSearchText(`${w.city || ""} ${ar}`);
+    const locationText = normalizeSearchText(`${w.city || ""} ${ar}`);
 
-    return (!q || searchMatches(all, q)) &&
-      (!area || normalizedLocation.includes(normalizedArea)) &&
-      (!cat || matchesCategory(cs, cat));
+    const matchesQ = !qTokens.length || qTokens.every(token => {
+      const expanded = expandTerm(token);
+      return expanded.some(term => all.includes(term));
+    });
+
+    const matchesArea = !areaTokens.length || areaTokens.every(token => locationText.includes(token));
+
+    const matchesCat = multiCats.length
+      ? multiCats.some(c => matchesCategory(cs, c))
+      : (!cat || matchesCategory(cs, cat));
+
+    return matchesQ && matchesArea && matchesCat;
   });
 
   container.innerHTML = "";
@@ -257,15 +369,15 @@ function render() {
   list.forEach(w => {
     const cs = Array.isArray(w.categories) ? w.categories : [];
     const ar = Array.isArray(w.areas) ? w.areas.join("، ") : "";
-    const phone = String(w.phone || "").trim();
-    const phoneDigits = normalizePhone(phone);
-    const whatsapp = phoneDigits;
+    const { tel, whatsapp } = normalizeSaudiPhone(w.phone);
+    const photos = Array.isArray(w.photos) ? w.photos.filter(Boolean) : [];
+    const thumbUrl = photos.length ? (signedUrlCache.get(photos[0]) || "") : "";
 
     const card = document.createElement("article");
     card.className = "worker";
 
-    const photo = w.photoUrl
-      ? `<div class="worker-photo"><img src="${esc(w.photoUrl)}" alt="أعمال ${esc(w.name)}" loading="lazy" decoding="async"></div>`
+    const photo = thumbUrl
+      ? `<div class="worker-photo"><img src="${esc(thumbUrl)}" alt="أعمال ${esc(w.name)}" loading="lazy" decoding="async"></div>`
       : `<div class="worker-avatar" aria-hidden="true">${esc(String(w.name || "ف").trim().charAt(0) || "ف")}</div>`;
 
     card.innerHTML = `
@@ -274,7 +386,7 @@ function render() {
         <div class="worker-identity">
           <span class="verified-label"><i aria-hidden="true">✓</i> مدرج في الدليل</span>
           <h3>${esc(w.name)}</h3>
-          <div class="muted worker-location">${ar ? "⌖ " + esc(ar) : esc(w.city || "")}</div>
+          <div class="muted worker-location">${ar ? "⌖ " + esc(w.city ? w.city + " — " + ar : ar) : esc(w.city || "")}</div>
         </div>
       </div>
       <p class="worker-description">${esc(w.description || "للتواصل والاستفسار عن الخدمة مباشرة.")}</p>
@@ -282,15 +394,16 @@ function render() {
         ${cs.map(c => `<span>${esc(c)}</span>`).join("")}
       </div>
       <div class="worker-actions">
-        ${phone ? `<a href="tel:${phoneDigits ? "+" + esc(phoneDigits) : esc(phone)}">اتصال</a>` : ""}
-        ${whatsapp ? `
-          <a class="alt" target="_blank" rel="noopener noreferrer"
-             href="https://wa.me/${esc(whatsapp)}">واتساب</a>
-        ` : ""}
+        ${tel ? `<a href="tel:${esc(tel)}">اتصال</a>` : ""}
+        ${whatsapp ? `<a class="alt" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(whatsapp)}">واتساب</a>` : ""}
+        ${photos.length ? `<button class="worker-gallery-btn" type="button">الصور (${photos.length})</button>` : ""}
+        <button class="report-worker" type="button">إبلاغ</button>
       </div>
     `;
 
-    card.querySelector(".worker-actions")?.insertAdjacentHTML("beforeend", '<button class="report-worker" type="button">إبلاغ</button>');
+    card.querySelector(".worker-gallery-btn")?.addEventListener("click", () => openGallery(w));
+    card.querySelector(".worker-photo")?.addEventListener("click", () => openGallery(w));
+
     card.querySelector(".report-worker")?.addEventListener("click", () => {
       $("reportForm").reset();
       $("reportProfileId").value = w.id;
@@ -298,122 +411,179 @@ function render() {
       $("reportStatus").textContent = "";
       $("reportDialog").showModal();
     });
+
     container.appendChild(card);
   });
 
-  if ($("count")) {
-    $("count").textContent = list.length + " فني";
+  updateDirectoryState(list.length);
+}
+
+/* جلب الفنيين المنشورين عبر View المخصص مع توافق احتياطي */
+async function loadWorkers() {
+  isLoaded = false;
+  loadError = "";
+  updateDirectoryState(0);
+
+  let result = await supabaseClient
+    .from("published_technicians")
+    .select("id,name,phone,city,areas,categories,description,photos")
+    .order("created_at", { ascending: false });
+
+  if (result.error) {
+    result = await supabaseClient
+      .from("technician_profiles")
+      .select("id,name,phone,city,areas,categories,description,photos")
+      .eq("is_published", true)
+      .order("created_at", { ascending: false });
   }
 
-  if ($("empty")) {
-    $("empty").style.display = list.length ? "none" : "block";
-    const heading = $("empty").querySelector("h3");
-    const paragraph = $("empty").querySelector("p");
-    if (!workers.length) {
-      if (heading) heading.textContent = "لا توجد ملفات منشورة حاليًا";
-      if (paragraph) paragraph.textContent = "لم توافق الإدارة على نشر ملفات فنيين حتى الآن.";
-    } else {
-      if (heading) heading.textContent = "لا توجد نتائج مطابقة";
-      if (paragraph) paragraph.textContent = "جرّب تغيير كلمات البحث أو التخصص أو المنطقة.";
-    }
+  if (result.error) {
+    throw new Error("تعذر الاتصال بقاعدة البيانات حاليًا.");
+  }
+
+  workers = result.data || [];
+  isLoaded = true;
+  render();
+
+  /* توقيع الصورة الأولى لكل فني بدفعة واحدة بعد عرض البطاقات */
+  const firstPaths = workers
+    .map(item => (Array.isArray(item.photos) && item.photos.length ? item.photos[0] : ""))
+    .filter(Boolean);
+
+  if (firstPaths.length) {
+    await batchSignPaths(firstPaths);
+    render();
   }
 }
 
-/* جلب الطلبات التي وافق عليها المسؤول */
-async function loadWorkers() {
-  const { data, error } = await supabaseClient
-    .from("technician_profiles")
-    .select("id,name,phone,city,areas,categories,description,photos")
-    .eq("is_published", true)
-    .order("created_at", { ascending: false });
+async function reloadWorkers() {
+  try {
+    if (!supabaseClient) await connectDatabase();
+    await loadWorkers();
+  } catch (error) {
+    isLoaded = true;
+    loadError = error.message || "حدث خطأ أثناء تحميل الدليل.";
+    updateDirectoryState(0);
+  }
+}
 
-  if (error) {
-    console.error("خطأ تحميل الفنيين:", error);
-    throw error;
+/* قراءة معاملات البحث من الرابط لدعم صفحات المناطق والتخصصات */
+function applyUrlFilters() {
+  const params = new URLSearchParams(window.location.search);
+  const q = params.get("q");
+  const area = params.get("area");
+  const cat = params.get("cat");
+  const cats = params.get("cats");
+
+  if (q && $("q")) $("q").value = q;
+  if (area && $("area")) $("area").value = area;
+  if (cat && $("cat")) {
+    chosen = cat;
+    $("cat").value = cat;
+    syncCategoryButtons(cat);
+  }
+  if (cats) {
+    multiCats = cats.split(",").map(x => x.trim()).filter(Boolean);
   }
 
-  workers = await attachPhotoUrls(data || []);
-  $("loadingState")?.setAttribute("hidden", "");
-  render();
+  if (q || area || cat || cats) {
+    setTimeout(() => $("directory")?.scrollIntoView({ behavior: "smooth" }), 200);
+  }
 }
 
 /* تشغيل الموقع */
 async function startApp() {
   setupCategories();
-  const pageParams = new URLSearchParams(window.location.search);
-  if (pageParams.has("q") && $("q")) $("q").value = pageParams.get("q") || "";
-  if (pageParams.has("area") && $("area")) $("area").value = pageParams.get("area") || "";
-  if (pageParams.has("cat") && $("cat")) {
-    $("cat").value = pageParams.get("cat") || "";
-    chosen = $("cat").value;
-  }
+  applyUrlFilters();
 
-  $("searchBtn")?.addEventListener("click", () => { render(); $("directory")?.scrollIntoView({behavior:"smooth"}); });
+  $("searchForm")?.addEventListener("submit", event => {
+    event.preventDefault();
+    render();
+    $("directory")?.scrollIntoView({ behavior: "smooth" });
+  });
+
   $("q")?.addEventListener("input", render);
   $("area")?.addEventListener("input", render);
+  $("resetSearchBtn")?.addEventListener("click", resetFilters);
 
-  $("cat")?.addEventListener("change", () => {
-    chosen = "";
-
-    document.querySelectorAll(".category").forEach(item => {
-      item.classList.remove("active");
-    });
-
+  $("cat")?.addEventListener("change", event => {
+    multiCats = [];
+    chosen = event.target.value || "";
+    syncCategoryButtons(chosen);
     render();
   });
 
-  $("closeReport")?.addEventListener("click", () => $("reportDialog")?.close());
+  const reportDialog = $("reportDialog");
+  $("closeReport")?.addEventListener("click", () => reportDialog?.close());
+  reportDialog?.addEventListener("click", event => {
+    if (event.target === reportDialog) reportDialog.close();
+  });
+
+  const galleryDialog = $("galleryDialog");
+  $("closeGallery")?.addEventListener("click", () => galleryDialog?.close());
+  galleryDialog?.addEventListener("click", event => {
+    if (event.target === galleryDialog) galleryDialog.close();
+  });
+
   $("reportForm")?.addEventListener("submit", async event => {
     event.preventDefault();
     const button = event.currentTarget.querySelector('button[type="submit"]');
     button.disabled = true;
     $("reportStatus").textContent = "جارٍ إرسال البلاغ...";
+
     try {
       const response = await fetch(SUPABASE_URL + "/functions/v1/report-technician", {
         method: "POST",
-        headers: { "apikey": SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+        headers: {
+          "apikey": SUPABASE_ANON_KEY,
+          "Content-Type": "application/json"
+        },
         body: JSON.stringify({
           profile_id: $("reportProfileId").value,
           reason: $("reportReason").value,
-          details: $("reportDetails").value,
-          reporter_contact: $("reportContact").value,
+          details: $("reportDetails").value.trim(),
+          reporter_contact: $("reportContact").value.trim(),
           website: $("reportWebsite").value
         })
       });
+
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "تعذر إرسال البلاغ.");
+      if (response.status === 429) {
+        throw new Error("تم تجاوز الحد المسموح للبلاغات حاليًا، يرجى المحاولة لاحقًا.");
+      }
+      if (!response.ok) {
+        throw new Error(result.error || "تعذر إرسال البلاغ حاليًا.");
+      }
+
       $("reportStatus").textContent = "شكرًا لك، تم استلام البلاغ وسيتم مراجعته.";
       event.currentTarget.reset();
-      setTimeout(() => $("reportDialog")?.close(), 1200);
+      setTimeout(() => reportDialog?.close(), 1200);
     } catch (error) {
       $("reportStatus").textContent = error.message || "تعذر إرسال البلاغ.";
-    } finally { button.disabled = false; }
+    } finally {
+      button.disabled = false;
+    }
   });
 
-  $("menuBtn")?.addEventListener("click", () => {
-    $("nav")?.classList.toggle("open");
+  const menuBtn = $("menuBtn");
+  const nav = $("nav");
+  menuBtn?.addEventListener("click", () => {
+    const isOpen = nav?.classList.toggle("open");
+    menuBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
   });
-  $("nav")?.querySelectorAll("a").forEach(link => link.addEventListener("click", () => $("nav")?.classList.remove("open")));
+
+  nav?.querySelectorAll("a").forEach(link => {
+    link.addEventListener("click", () => {
+      nav.classList.remove("open");
+      menuBtn?.setAttribute("aria-expanded", "false");
+    });
+  });
 
   if ($("year")) {
     $("year").textContent = new Date().getFullYear();
   }
 
-  try {
-    await connectDatabase();
-    await loadWorkers();
-  } catch (error) {
-    console.error(error);
-
-    $("loadingState")?.setAttribute("hidden", "");
-    if ($("empty")) {
-      $("empty").style.display = "block";
-      $("empty").innerHTML = `
-        <h3>تعذر تحميل الدليل</h3>
-        <p>${esc(error.message || "تحقق من اتصال قاعدة البيانات.")}</p>
-      `;
-    }
-  }
+  await reloadWorkers();
 }
 
 startApp();

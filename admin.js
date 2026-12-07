@@ -2,12 +2,13 @@ const SUPABASE_URL = "https://sgclvofeonulndanlpcg.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_T7cUFsqXKav3L90kO5IAJQ_t8OSQZWG";
 const BUCKET = "technician-photos";
 
-const client = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_ANON_KEY
-);
-
+const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = id => document.getElementById(id);
+
+let currentFilter = "pending";
+let cachedProfilesByUserId = new Map();
+let cachedProfilesById = new Map();
+let cachedLivePhotoPaths = new Set();
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({
@@ -19,10 +20,30 @@ function esc(value) {
   }[c]));
 }
 
+function normalizeSearch(value) {
+  return String(value ?? "")
+    .replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .toLowerCase()
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .trim();
+}
+
+function safeAdminError(err, fallback) {
+  const msg = String(err?.message || "");
+  if (msg.toLowerCase().includes("invalid login credentials")) {
+    return "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
+  }
+  if (msg.toLowerCase().includes("network") || msg.toLowerCase().includes("failed to fetch")) {
+    return "تعذر الاتصال بالخادم، تحقق من الاتصال.";
+  }
+  return fallback + (msg ? " (" + msg + ")" : "");
+}
+
 /* التأكد من أن الحساب مسؤول */
 async function checkAdmin() {
-  const { data: { user }, error: userError } =
-    await client.auth.getUser();
+  const { data: { user }, error: userError } = await client.auth.getUser();
 
   if (userError || !user) {
     showLogin();
@@ -38,14 +59,12 @@ async function checkAdmin() {
   if (error || !data) {
     await client.auth.signOut();
     showLogin();
-    $("loginStatus").textContent =
-      "هذا الحساب غير مخوّل لإدارة الموقع.";
+    $("loginStatus").textContent = "هذا الحساب غير مخوّل لإدارة الموقع.";
     return false;
   }
 
   $("loginBox").hidden = true;
   $("dashboard").hidden = false;
-
   return true;
 }
 
@@ -57,198 +76,398 @@ function showLogin() {
 /* تسجيل الدخول */
 $("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
-
+  const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
   $("loginStatus").textContent = "جارٍ تسجيل الدخول...";
 
-  const email = $("email").value.trim();
-  const password = $("password").value;
+  try {
+    const email = $("email").value.trim();
+    const password = $("password").value;
 
-  const { error } = await client.auth.signInWithPassword({
-    email,
-    password
-  });
+    const { error } = await client.auth.signInWithPassword({ email, password });
+    if (error) {
+      $("loginStatus").textContent = safeAdminError(error, "فشل تسجيل الدخول");
+      return;
+    }
 
-  if (error) {
-    $("loginStatus").textContent =
-      "فشل تسجيل الدخول: " + error.message;
-    return;
-  }
-
-  if (await checkAdmin()) {
-    $("loginStatus").textContent = "";
-    await Promise.all([loadRequests(),loadReports()]);
+    if (await checkAdmin()) {
+      $("loginStatus").textContent = "";
+      await refreshAll();
+    }
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
   }
 });
 
-/* تحميل صور الطلب */
-async function getImages(paths) {
-  if (!Array.isArray(paths) || !paths.length) {
-    return "";
+/* توقيع جميع صور الطلبات المعروضة بدفعة واحدة */
+async function signAllImages(rows) {
+  const paths = [];
+  for (const item of rows) {
+    if (Array.isArray(item.photos)) {
+      item.photos.forEach(p => { if (p) paths.push(p); });
+    }
   }
+  const uniquePaths = [...new Set(paths)];
+  const map = new Map();
+  if (!uniquePaths.length) return map;
 
-  const { data, error } = await client.storage.from(BUCKET).createSignedUrls(paths,3600);
-  if(error || !Array.isArray(data)) return "";
-  return data.filter(item=>item?.signedUrl).map(item =>
-    `<a href="${esc(item.signedUrl)}" target="_blank" rel="noopener">
-      <img src="${esc(item.signedUrl)}" alt="صورة أعمال الفني" loading="lazy">
-    </a>`
-  ).join("");
+  const { data, error } = await client.storage.from(BUCKET).createSignedUrls(uniquePaths, 3600);
+  if (error || !Array.isArray(data)) return map;
+
+  data.forEach(row => {
+    if (row?.path && row?.signedUrl) map.set(row.path, row.signedUrl);
+  });
+  return map;
 }
 
-/* عرض الطلبات مع تحكم بالحالات والبحث */
-let currentFilter = "pending";
+function renderImagesHtml(paths, signedMap) {
+  if (!Array.isArray(paths) || !paths.length) return "";
+  return paths
+    .map(path => {
+      const url = signedMap.get(path);
+      if (!url) return "";
+      return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer"><img src="${esc(url)}" alt="صورة أعمال الفني" loading="lazy"></a>`;
+    })
+    .join("");
+}
 
+function isEditApplication(item, profile) {
+  return Boolean(
+    item.status === "pending" &&
+    profile &&
+    profile.is_published &&
+    profile.application_id !== item.id
+  );
+}
+
+/* عرض الطلبات وطلبات التعديل */
 async function loadRequests() {
+  const refreshBtn = $("refreshBtn");
+  if (refreshBtn) refreshBtn.disabled = true;
   $("adminStatus").textContent = "جارٍ تحميل السجلات...";
   $("requests").innerHTML = "";
-  const [applicationsResult, profilesResult] = await Promise.all([
-    client.from("technician_applications").select("*").order("created_at", { ascending: false }),
-    client.from("technician_profiles").select("id", { count: "exact", head: true }).eq("is_published", true)
-  ]);
-  if (applicationsResult.error) {
-    $("adminStatus").textContent = "تعذر تحميل السجلات: " + applicationsResult.error.message;
-    return;
-  }
-  if (profilesResult.error) {
-    $("adminStatus").textContent = "تعذر تحميل عدد الملفات المنشورة: " + profilesResult.error.message;
-    return;
-  }
-  const rows = applicationsResult.data || [];
-  if ($("totalCount")) $("totalCount").textContent = rows.length;
-  if ($("publishedCount")) $("publishedCount").textContent = profilesResult.count ?? 0;
-  const term = ($("adminSearch")?.value || "").trim().toLowerCase();
-  const counts = { pending: 0, approved: 0, rejected: 0 };
-  rows.forEach(item => { if (counts[item.status] !== undefined) counts[item.status]++; });
-  if ($("pendingCount")) $("pendingCount").textContent = counts.pending;
-  if ($("approvedCount")) $("approvedCount").textContent = counts.approved;
-  if ($("rejectedCount")) $("rejectedCount").textContent = counts.rejected;
-  const filtered = rows.filter(item => (currentFilter === "all" || item.status === currentFilter) && [
-    item.name, item.phone, item.city, item.description,
-    ...(Array.isArray(item.areas) ? item.areas : []),
-    ...(Array.isArray(item.categories) ? item.categories : [])
-  ].join(" ").toLowerCase().includes(term));
-  $("adminStatus").textContent = "السجلات المعروضة: " + filtered.length + " من " + rows.length;
-  if (!filtered.length) {
-    $("requests").innerHTML = '<div class="admin-empty">لا توجد سجلات تطابق هذا العرض.</div>';
-    return;
-  }
-  const imagesById = new Map(await Promise.all(filtered.map(async item => [item.id, await getImages(item.photos)])));
-  for (const item of filtered) {
-    const card = document.createElement("article");
-    card.className = "request";
-    const images = imagesById.get(item.id) || "";
-    const areas = Array.isArray(item.areas) ? item.areas.join("، ") : "";
-    const categories = Array.isArray(item.categories) ? item.categories.join("، ") : "";
-    const labels = { pending: "قيد المراجعة", approved: "مقبول ومنشور", rejected: "مرفوض" };
-    const actions = item.status === "pending"
-      ? '<button class="approve" type="button" data-status="approved">موافقة ونشر</button><button class="reject" type="button" data-status="rejected">رفض الطلب</button>'
-      : item.status === "rejected"
-        ? '<button class="restore" type="button" data-status="pending">إرجاع إلى المراجعة</button><button class="delete-request" type="button" data-delete="true">حذف الطلب وصوره</button>'
-        : '<button class="restore" type="button" data-status="pending">إلغاء النشر وإعادته للمراجعة</button>';
-    card.innerHTML = `
-      <div class="request-head"><h3>${esc(item.name)}</h3><span class="status-pill ${esc(item.status)}">${esc(labels[item.status] || item.status || "غير معروف")}</span></div>
-      <p><b>الهاتف:</b> ${esc(item.phone)}</p>
-      <p><b>المدينة والأحياء:</b> ${esc(item.city)} - ${esc(areas)}</p>
-      <p><b>التخصصات:</b> ${esc(categories)}</p>
-      <p><b>الوصف:</b> ${esc(item.description)}</p>
-      <div class="request-images">${images}</div><div class="actions">${actions}</div>`;
-    card.querySelectorAll("[data-status]").forEach(button => {
-      button.onclick = () => updateStatus(item.id, button.dataset.status);
+
+  try {
+    const [applicationsResult, profilesResult] = await Promise.all([
+      client.from("technician_applications").select("*").order("created_at", { ascending: false }),
+      client.from("technician_profiles").select("id,user_id,application_id,is_published,name,phone,city,areas,categories,description,photos")
+    ]);
+
+    if (applicationsResult.error) {
+      $("adminStatus").textContent = safeAdminError(applicationsResult.error, "تعذر تحميل السجلات");
+      return;
+    }
+    if (profilesResult.error) {
+      $("adminStatus").textContent = safeAdminError(profilesResult.error, "تعذر تحميل الملفات");
+      return;
+    }
+
+    const rows = applicationsResult.data || [];
+    const profiles = profilesResult.data || [];
+
+    cachedProfilesByUserId = new Map();
+    cachedProfilesById = new Map();
+    cachedLivePhotoPaths = new Set();
+
+    profiles.forEach(p => {
+      if (p.user_id) cachedProfilesByUserId.set(p.user_id, p);
+      cachedProfilesById.set(p.id, p);
+      if (p.is_published && Array.isArray(p.photos)) {
+        p.photos.forEach(path => { if (path) cachedLivePhotoPaths.add(path); });
+      }
     });
-    card.querySelector("[data-delete]")?.addEventListener("click",()=>deleteRejectedApplication(item));
-    $("requests").appendChild(card);
+
+    const counts = { pending: 0, approved: 0, rejected: 0, edits: 0 };
+    rows.forEach(item => {
+      if (counts[item.status] !== undefined) counts[item.status]++;
+      const profile = item.user_id ? cachedProfilesByUserId.get(item.user_id) : null;
+      if (isEditApplication(item, profile)) counts.edits++;
+    });
+
+    const publishedCount = profiles.filter(p => p.is_published).length;
+    if ($("totalCount")) $("totalCount").textContent = rows.length;
+    if ($("publishedCount")) $("publishedCount").textContent = publishedCount;
+    if ($("pendingCount")) $("pendingCount").textContent = counts.pending;
+    if ($("editCount")) $("editCount").textContent = counts.edits;
+    if ($("approvedCount")) $("approvedCount").textContent = counts.approved;
+    if ($("rejectedCount")) $("rejectedCount").textContent = counts.rejected;
+
+    const term = normalizeSearch($("adminSearch")?.value || "");
+    const filtered = rows.filter(item => {
+      const profile = item.user_id ? cachedProfilesByUserId.get(item.user_id) : null;
+      const matchesFilter = currentFilter === "all"
+        ? true
+        : currentFilter === "edits"
+          ? isEditApplication(item, profile)
+          : item.status === currentFilter;
+
+      if (!matchesFilter) return false;
+      if (!term) return true;
+
+      const haystack = normalizeSearch([
+        item.name,
+        item.phone,
+        item.city,
+        item.description,
+        ...(Array.isArray(item.areas) ? item.areas : []),
+        ...(Array.isArray(item.categories) ? item.categories : [])
+      ].join(" "));
+
+      return haystack.includes(term);
+    });
+
+    $("adminStatus").textContent = "السجلات المعروضة: " + filtered.length + " من " + rows.length;
+
+    if (!filtered.length) {
+      $("requests").innerHTML = '<div class="admin-empty">لا توجد سجلات تطابق هذا العرض.</div>';
+      return;
+    }
+
+    const signedMap = await signAllImages(filtered);
+    const labels = { pending: "قيد المراجعة", approved: "مقبول", rejected: "مرفوض" };
+
+    for (const item of filtered) {
+      const card = document.createElement("article");
+      card.className = "request";
+
+      const profile = item.user_id ? cachedProfilesByUserId.get(item.user_id) : null;
+      const isEdit = isEditApplication(item, profile);
+      const isCurrentLive = Boolean(profile && profile.is_published && profile.application_id === item.id);
+      const isSuperseded = Boolean(item.status === "approved" && profile && profile.application_id !== item.id);
+
+      const images = renderImagesHtml(item.photos, signedMap);
+      const areas = Array.isArray(item.areas) ? item.areas.join("، ") : "";
+      const categories = Array.isArray(item.categories) ? item.categories.join("، ") : "";
+      const dateStr = item.created_at ? new Date(item.created_at).toLocaleString("ar-SA") : "";
+
+      let statusBadges = `<span class="status-pill ${esc(item.status)}">${esc(labels[item.status] || item.status || "غير معروف")}</span>`;
+      if (isEdit) {
+        statusBadges += ' <span class="status-pill edit">طلب تعديل لملف منشور</span>';
+      } else if (isCurrentLive) {
+        statusBadges += ' <span class="status-pill approved">منشور حاليًا</span>';
+      } else if (isSuperseded) {
+        statusBadges += ' <span class="status-pill">نسخة سابقة (استُبدلت بطلب أحدث)</span>';
+      }
+
+      let actions = "";
+      if (item.status === "pending") {
+        actions =
+          '<button class="approve" type="button" data-status="approved">' + (isEdit ? "اعتماد التعديل ونشره" : "موافقة ونشر") + '</button>' +
+          '<button class="reject" type="button" data-status="rejected">' + (isEdit ? "رفض التعديل (يبقى القديم)" : "رفض الطلب") + '</button>';
+      } else if (item.status === "rejected") {
+        actions =
+          '<button class="restore" type="button" data-status="pending">إرجاع إلى المراجعة</button>' +
+          '<button class="delete-request" type="button" data-delete="true">حذف الطلب وصوره</button>';
+      } else if (item.status === "approved") {
+        if (isCurrentLive) {
+          actions = '<button class="restore" type="button" data-status="pending">إلغاء النشر وإعادته للمراجعة</button>';
+        } else if (!isSuperseded) {
+          actions = '<button class="restore" type="button" data-status="pending">إعادة إلى المراجعة</button>';
+        }
+      }
+
+      const diffHtml = isEdit ? `
+        <div class="edit-diff">
+          <strong>البيانات المنشورة حاليًا (تبقى ظاهرة حتى الموافقة):</strong>
+          <p><b>الاسم:</b> ${esc(profile.name)} | <b>الهاتف:</b> ${esc(profile.phone)}</p>
+          <p><b>الموقع:</b> ${esc(profile.city)} - ${esc((profile.areas || []).join("، "))}</p>
+          <p><b>التخصصات:</b> ${esc((profile.categories || []).join("، "))}</p>
+          <p><b>الوصف:</b> ${esc(profile.description || "—")}</p>
+        </div>
+      ` : "";
+
+      card.innerHTML = `
+        <div class="request-head">
+          <h3>${esc(item.name)}</h3>
+          <div class="status-pills">${statusBadges}</div>
+        </div>
+        ${diffHtml}
+        <p><b>الهاتف:</b> ${esc(item.phone)}</p>
+        <p><b>المدينة والأحياء:</b> ${esc(item.city)} - ${esc(areas)}</p>
+        <p><b>التخصصات:</b> ${esc(categories)}</p>
+        <p><b>الوصف:</b> ${esc(item.description || "—")}</p>
+        ${dateStr ? `<p class="muted"><b>تاريخ الإرسال:</b> ${esc(dateStr)}</p>` : ""}
+        <div class="request-images">${images}</div>
+        <div class="actions">${actions}</div>
+      `;
+
+      card.querySelectorAll("[data-status]").forEach(button => {
+        button.addEventListener("click", () => updateStatus(item, button.dataset.status, card));
+      });
+      card.querySelector("[data-delete]")?.addEventListener("click", () => deleteRejectedApplication(item, card));
+      $("requests").appendChild(card);
+    }
+  } finally {
+    if (refreshBtn) refreshBtn.disabled = false;
   }
 }
 
-/* حذف طلب مرفوض وصوره من التخزين */
-async function deleteRejectedApplication(item) {
-  if(item.status!=="rejected") return;
-  if(!confirm("سيتم حذف الطلب المرفوض وصوره نهائيًا. لا يمكن التراجع. هل تريد المتابعة؟")) return;
-  $("adminStatus").textContent="جارٍ حذف الطلب وصوره...";
-  const paths=Array.isArray(item.photos)?item.photos:[];
-  if(paths.length) {
-    const {error:photoError}=await client.storage.from(BUCKET).remove(paths);
-    if(photoError) {
-      $("adminStatus").textContent="لم يُحذف الطلب لأن حذف الصور تعذر: "+photoError.message;
+function setCardBusy(card, busy) {
+  card?.querySelectorAll("button").forEach(btn => { btn.disabled = busy; });
+}
+
+/* حذف طلب مرفوض وصوره غير المستخدمة في أي ملف منشور */
+async function deleteRejectedApplication(item, card) {
+  if (item.status !== "rejected") return;
+  if (!confirm("سيتم حذف الطلب المرفوض وصوره غير المرتبطة بالملف المنشور نهائيًا. لا يمكن التراجع. هل تريد المتابعة؟")) return;
+
+  setCardBusy(card, true);
+  $("adminStatus").textContent = "جارٍ حذف الطلب وصوره...";
+
+  const paths = Array.isArray(item.photos) ? item.photos : [];
+  const safePathsToDelete = paths.filter(path => path && !cachedLivePhotoPaths.has(path));
+
+  if (safePathsToDelete.length) {
+    const { error: photoError } = await client.storage.from(BUCKET).remove(safePathsToDelete);
+    if (photoError) {
+      $("adminStatus").textContent = "لم يُحذف الطلب لأن حذف الصور تعذر: " + photoError.message;
+      setCardBusy(card, false);
       return;
     }
   }
-  const {error}=await client.from("technician_applications").delete()
-    .eq("id",item.id).eq("status","rejected");
-  if(error) {
-    $("adminStatus").textContent="تعذر حذف سجل الطلب: "+error.message+"؛ الصور المرتبطة به حُذفت.";
+
+  const { error } = await client
+    .from("technician_applications")
+    .delete()
+    .eq("id", item.id)
+    .eq("status", "rejected");
+
+  if (error) {
+    $("adminStatus").textContent = "تعذر حذف سجل الطلب: " + error.message;
+    setCardBusy(card, false);
     return;
   }
-  $("adminStatus").textContent="تم حذف الطلب المرفوض وصوره.";
+
+  $("adminStatus").textContent = "تم حذف الطلب المرفوض بنجاح.";
   await loadRequests();
 }
 
-/* تحميل بلاغات الزوار */
+/* تحميل بلاغات الزوار مع ربط مباشر بملف الفني */
 async function loadReports() {
-  const status=$("reportsStatus");
-  const host=$("reportsList");
-  if(!status||!host) return;
-  status.textContent="جارٍ تحميل البلاغات...";
-  host.innerHTML="";
-  const {data,error}=await client.from("technician_reports").select("*")
-    .order("created_at",{ascending:false}).limit(100);
-  if(error) {
-    status.textContent="تعذر تحميل البلاغات: "+error.message;
-    return;
-  }
-  const rows=data||[];
-  const openCount=rows.filter(item=>item.status==="open").length;
-  if($("reportCount")) $("reportCount").textContent=openCount;
-  status.textContent="البلاغات المفتوحة: "+openCount+" — إجمالي المعروض: "+rows.length;
-  if(!rows.length) {
-    host.innerHTML='<div class="admin-empty">لا توجد بلاغات حتى الآن.</div>';
-    return;
-  }
-  for(const item of rows) {
-    const card=document.createElement("article");
-    card.className="request";
-    const labels={open:"جديد",reviewed:"تمت المراجعة",dismissed:"مغلق"};
-    card.innerHTML=
-      '<div class="request-head"><h3>'+esc(item.technician_name)+'</h3><span class="status-pill '+esc(item.status)+'">'+esc(labels[item.status]||item.status)+'</span></div>'+
-      '<p><b>سبب البلاغ:</b> '+esc(item.reason)+'</p>'+
-      '<p><b>التفاصيل:</b> '+esc(item.details||"—")+'</p>'+
-      '<p><b>وسيلة التواصل:</b> '+esc(item.reporter_contact||"لم يترك وسيلة تواصل")+'</p>'+
-      '<p><b>التاريخ:</b> '+esc(new Date(item.created_at).toLocaleString("ar-SA"))+'</p>'+
-      '<div class="actions">'+
-      (item.status!=="reviewed"?'<button class="approve" type="button" data-report-status="reviewed">تمت المراجعة</button>':"")+
-      (item.status!=="dismissed"?'<button class="reject" type="button" data-report-status="dismissed">إغلاق البلاغ</button>':"")+
-      '</div>';
-    card.querySelectorAll("[data-report-status]").forEach(button=>{
-      button.addEventListener("click",()=>updateReportStatus(item.id,button.dataset.reportStatus));
-    });
-    host.appendChild(card);
+  const status = $("reportsStatus");
+  const host = $("reportsList");
+  const refreshBtn = $("refreshReportsBtn");
+  if (!status || !host) return;
+
+  if (refreshBtn) refreshBtn.disabled = true;
+  status.textContent = "جارٍ تحميل البلاغات...";
+  host.innerHTML = "";
+
+  try {
+    const { data, error } = await client
+      .from("technician_reports")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+    if (error) {
+      status.textContent = "تعذر تحميل البلاغات: " + error.message;
+      return;
+    }
+
+    const rows = data || [];
+    const openCount = rows.filter(item => item.status === "open").length;
+    if ($("reportCount")) $("reportCount").textContent = openCount;
+    status.textContent = "البلاغات المفتوحة: " + openCount + " — إجمالي المعروض: " + rows.length;
+
+    if (!rows.length) {
+      host.innerHTML = '<div class="admin-empty">لا توجد بلاغات حتى الآن.</div>';
+      return;
+    }
+
+    const labels = { open: "جديد", reviewed: "تمت المراجعة", dismissed: "مغلق" };
+
+    for (const item of rows) {
+      const card = document.createElement("article");
+      card.className = "request";
+      const profile = item.profile_id ? cachedProfilesById.get(item.profile_id) : null;
+      const profileStatusText = profile
+        ? (profile.is_published ? "منشور حاليًا" : "مخفي / غير منشور")
+        : "غير موجود في الدليل";
+
+      card.innerHTML =
+        '<div class="request-head"><h3>' + esc(item.technician_name) + '</h3>' +
+        '<div class="status-pills"><span class="status-pill ' + esc(item.status) + '">' + esc(labels[item.status] || item.status) + '</span>' +
+        '<span class="status-pill">' + esc(profileStatusText) + '</span></div></div>' +
+        '<p><b>سبب البلاغ:</b> ' + esc(item.reason) + '</p>' +
+        '<p><b>التفاصيل:</b> ' + esc(item.details || "—") + '</p>' +
+        '<p><b>وسيلة التواصل:</b> ' + esc(item.reporter_contact || "لم يترك وسيلة تواصل") + '</p>' +
+        '<p><b>التاريخ:</b> ' + esc(new Date(item.created_at).toLocaleString("ar-SA")) + '</p>' +
+        '<div class="actions">' +
+        (item.status !== "reviewed" ? '<button class="approve" type="button" data-report-status="reviewed">تمت المراجعة</button>' : "") +
+        (item.status !== "dismissed" ? '<button class="reject" type="button" data-report-status="dismissed">إغلاق البلاغ</button>' : "") +
+        (profile?.is_published && profile?.application_id ? '<button class="restore" type="button" data-unpublish="true">إلغاء نشر الملف</button>' : "") +
+        '</div>';
+
+      card.querySelectorAll("[data-report-status]").forEach(button => {
+        button.addEventListener("click", () => updateReportStatus(item.id, button.dataset.reportStatus, card));
+      });
+      card.querySelector("[data-unpublish]")?.addEventListener("click", () => unpublishFromReport(item, profile, card));
+      host.appendChild(card);
+    }
+  } finally {
+    if (refreshBtn) refreshBtn.disabled = false;
   }
 }
 
-async function updateReportStatus(id,status) {
-  if(!confirm(status==="reviewed"?"تأكيد وضع البلاغ كتمت مراجعته؟":"تأكيد إغلاق البلاغ؟")) return;
-  $("reportsStatus").textContent="جارٍ تحديث البلاغ...";
-  const {error}=await client.from("technician_reports").update({
-    status,reviewed_at:new Date().toISOString()
-  }).eq("id",id);
-  if(error) {
-    $("reportsStatus").textContent="تعذر تحديث البلاغ: "+error.message;
+async function unpublishFromReport(reportItem, profile, card) {
+  if (!profile?.application_id) return;
+  if (!confirm("سيتم إلغاء نشر ملف (" + (profile.name || reportItem.technician_name) + ") وإخفاؤه عن الزوار. هل تريد المتابعة؟")) return;
+
+  setCardBusy(card, true);
+  $("reportsStatus").textContent = "جارٍ إلغاء نشر الملف...";
+
+  const { error: appError } = await client
+    .from("technician_applications")
+    .update({ status: "pending", reviewed_at: new Date().toISOString() })
+    .eq("id", profile.application_id);
+
+  if (appError) {
+    $("reportsStatus").textContent = "تعذر إلغاء نشر الملف: " + appError.message;
+    setCardBusy(card, false);
     return;
   }
+
+  await client
+    .from("technician_reports")
+    .update({ status: "reviewed", reviewed_at: new Date().toISOString() })
+    .eq("id", reportItem.id);
+
+  await refreshAll();
+}
+
+async function updateReportStatus(id, status, card) {
+  const msg = status === "reviewed" ? "تأكيد وضع البلاغ كتمت مراجعته؟" : "تأكيد إغلاق البلاغ؟";
+  if (!confirm(msg)) return;
+
+  setCardBusy(card, true);
+  $("reportsStatus").textContent = "جارٍ تحديث البلاغ...";
+
+  const { error } = await client
+    .from("technician_reports")
+    .update({ status, reviewed_at: new Date().toISOString() })
+    .eq("id", id);
+
+  if (error) {
+    $("reportsStatus").textContent = "تعذر تحديث البلاغ: " + error.message;
+    setCardBusy(card, false);
+    return;
+  }
+
   await loadReports();
 }
 
-/* الموافقة أو الرفض */
-async function updateStatus(id, status) {
-  const prompts = {
-    approved: "هل تريد الموافقة على الطلب ونشر بيانات الفني أو اعتماد تعديلاته؟",
+/* الموافقة أو الرفض أو الإرجاع للمراجعة */
+async function updateStatus(item, status, card) {
+  const messages = {
+    approved: "هل تريد الموافقة على نشر بيانات هذا الفني؟",
     rejected: "هل تريد رفض هذا الطلب؟",
-    pending: "هل تريد إعادة هذا الطلب إلى المراجعة؟"
+    pending: "هل تريد إرجاع هذا الطلب إلى حالة المراجعة؟ (سيتم إخفاء الملف المرتبط به إن كان منشورًا)"
   };
-  const message = prompts[status] || "هل تريد تغيير حالة هذا الطلب؟";
 
-  if (!confirm(message)) return;
+  if (!confirm(messages[status] || "تأكيد تحديث حالة الطلب؟")) return;
 
+  setCardBusy(card, true);
   $("adminStatus").textContent = "جارٍ تحديث الطلب...";
 
   const { error } = await client
@@ -257,27 +476,34 @@ async function updateStatus(id, status) {
       status,
       reviewed_at: new Date().toISOString()
     })
-    .eq("id", id);
+    .eq("id", item.id);
 
   if (error) {
-    $("adminStatus").textContent =
-      "تعذر تحديث الطلب: " + error.message;
+    $("adminStatus").textContent = "تعذر تحديث الطلب: " + error.message;
+    setCardBusy(card, false);
     return;
   }
 
-  $("adminStatus").textContent = "تم تحديث حالة الطلب.";
-  await loadRequests();
+  $("adminStatus").textContent = "تم تحديث حالة الطلب بنجاح.";
+  await refreshAll();
 }
 
-/* تحديث الطلبات */
-$("refreshBtn").addEventListener("click", loadRequests);
-$("refreshReportsBtn")?.addEventListener("click",loadReports);
+async function refreshAll() {
+  await loadRequests();
+  await loadReports();
+}
+
+$("refreshBtn").addEventListener("click", refreshAll);
+$("refreshReportsBtn")?.addEventListener("click", loadReports);
 $("adminSearch")?.addEventListener("input", loadRequests);
-document.querySelectorAll("[data-filter]").forEach(button => button.addEventListener("click", () => {
-  currentFilter = button.dataset.filter;
-  document.querySelectorAll("[data-filter]").forEach(x => x.classList.toggle("active", x === button));
-  loadRequests();
-}));
+
+document.querySelectorAll("[data-filter]").forEach(button => {
+  button.addEventListener("click", () => {
+    currentFilter = button.dataset.filter;
+    document.querySelectorAll("[data-filter]").forEach(x => x.classList.toggle("active", x === button));
+    loadRequests();
+  });
+});
 
 /* تسجيل الخروج */
 $("logoutBtn").addEventListener("click", async () => {
@@ -289,9 +515,8 @@ $("logoutBtn").addEventListener("click", async () => {
 /* بدء الصفحة */
 (async function start() {
   const { data } = await client.auth.getSession();
-
   if (data.session && await checkAdmin()) {
-    await Promise.all([loadRequests(),loadReports()]);
+    await refreshAll();
   } else {
     showLogin();
   }

@@ -4,317 +4,602 @@ const SUPABASE_ANON_KEY = "sb_publishable_T7cUFsqXKav3L90kO5IAJQ_t8OSQZWG";
 const BUCKET = "technician-photos";
 const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = id => document.getElementById(id);
-let currentUser = null;
-let currentProfile = null;
-let recoveryMode = new URLSearchParams(window.location.search).get('mode') === 'recovery' || window.location.hash.includes('type=recovery');
 const AUTH_REDIRECT_URL = new URL("./technician.html", window.location.href).href;
 
-function message(id, text, isError=false) {
-  const el=$(id); if(!el) return;
-  el.textContent=text;
-  el.classList.toggle("error",isError);
+let currentUser = null;
+let currentProfile = null;
+let keptAppPhotos = [];
+let keptProfilePhotos = [];
+let isRecoveryMode = false;
+
+function message(id, text, isError = false) {
+  const el = $(id);
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle("error", isError);
 }
+
 function split(value) {
-  return String(value||"").split(/[,،\n]/).map(x=>x.trim()).filter(Boolean);
+  return String(value || "").split(/[,،\n]/).map(x => x.trim()).filter(Boolean);
 }
+
+function toWesternDigits(value) {
+  return String(value ?? "")
+    .replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+}
+
+function escapeText(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[c]));
+}
+
+/* ترجمة أخطاء المصادقة والبيانات لرسائل عربية واضحة دون كشف تفاصيل تقنية */
+function friendlyError(err, fallback = "حدث خطأ غير متوقع، يرجى المحاولة مرة أخرى.") {
+  const msg = String(err?.message || "").toLowerCase();
+  if (msg.includes("invalid login credentials")) return "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
+  if (msg.includes("email not confirmed")) return "يرجى تأكيد بريدك الإلكتروني عبر الرابط المرسل إليك أولًا.";
+  if (msg.includes("user already registered")) return "هذا البريد الإلكتروني مسجل بالفعل. يمكنك تسجيل الدخول.";
+  if (msg.includes("password should be at least")) return "يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.";
+  if (msg.includes("rate limit") || msg.includes("too many requests")) return "تم إرسال محاولات كثيرة مؤقتًا، يرجى الانتظار قليلًا.";
+  if (msg.includes("network") || msg.includes("failed to fetch")) return "تعذر الاتصال بالخادم، تحقق من اتصالك بالإنترنت.";
+  if (err?.isUserError) return err.message;
+  return fallback;
+}
+
+function userError(msg) {
+  const err = new Error(msg);
+  err.isUserError = true;
+  return err;
+}
+
 function toggleAuth(mode) {
-  $("signupForm").classList.toggle("account-hidden",mode!=="signup");
-  $("loginForm").classList.toggle("account-hidden",mode!=="login");
-  $("showSignup").classList.toggle("active",mode==="signup");
-  $("showLogin").classList.toggle("active",mode==="login");
-  message("authMessage","");
+  $("signupForm").classList.toggle("account-hidden", mode !== "signup");
+  $("loginForm").classList.toggle("account-hidden", mode !== "login");
+  $("recoveryForm").classList.toggle("account-hidden", mode !== "recovery");
+  $("authTabs").classList.toggle("account-hidden", mode === "recovery");
+  $("showSignup").classList.toggle("active", mode === "signup");
+  $("showLogin").classList.toggle("active", mode === "login");
+  message("authMessage", "");
 }
-function setBusy(form,busy) {
-  const button=form.querySelector('button[type="submit"]');
-  if(button) button.disabled=busy;
+
+function setBusy(form, busy) {
+  form.querySelectorAll("button").forEach(button => { button.disabled = busy; });
 }
+
 function showDashboard(user) {
-  currentUser=user;
+  currentUser = user;
   $("authPanel").classList.add("account-hidden");
   $("dashboard").classList.remove("account-hidden");
-  $("accountEmail").textContent=user.email||"";
+  $("accountEmail").textContent = user.email || "";
 }
-async function uploadPhotos(files,userId) {
-  if(files.length>6) throw new Error("يمكنك إضافة 6 صور كحد أقصى.");
-  const paths=[];
-  for(const file of files) {
-    if(!["image/jpeg","image/png","image/webp"].includes(file.type))
-      throw new Error("الصور المقبولة JPG وPNG وWEBP فقط.");
-    if(!file.size || file.size>5*1024*1024)
-      throw new Error("حجم كل صورة يجب ألا يتجاوز 5 ميجابايت.");
+
+function showRecoveryScreen() {
+  isRecoveryMode = true;
+  $("dashboard").classList.add("account-hidden");
+  $("authPanel").classList.remove("account-hidden");
+  toggleAuth("recovery");
+  message("authMessage", "أدخل كلمة المرور الجديدة لإكمال استعادة حسابك.");
+}
+
+/* التحقق من البصمة الثنائية للصورة (Magic Bytes) لمنع تزييف امتدادات الملفات */
+async function validateImageSignature(file) {
+  const buffer = await file.slice(0, 12).arrayBuffer();
+  const b = new Uint8Array(buffer);
+  const isJpeg = b.length >= 3 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF;
+  const isPng = b.length >= 4 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47;
+  const isWebp = b.length >= 12 &&
+    b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+    b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50;
+
+  if (file.type === "image/jpeg" && isJpeg) return "jpg";
+  if (file.type === "image/png" && isPng) return "png";
+  if (file.type === "image/webp" && isWebp) return "webp";
+  throw userError("محتوى الصورة غير صالح. يرجى اختيار صور JPG أو PNG أو WEBP حقيقية.");
+}
+
+async function uploadPhotos(files, userId) {
+  if (files.length > 6) throw userError("يمكنك إضافة 6 صور كحد أقصى.");
+  const validated = [];
+
+  for (const file of files) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      throw userError("الصور المقبولة JPG وPNG وWEBP فقط.");
+    }
+    if (!file.size || file.size > 5 * 1024 * 1024) {
+      throw userError("حجم كل صورة يجب ألا يتجاوز 5 ميجابايت.");
+    }
+    const ext = await validateImageSignature(file);
+    validated.push({ file, ext });
   }
+
+  const paths = [];
   try {
-    for(const file of files) {
-      const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
-      const path="technicians/"+userId+"/"+crypto.randomUUID()+"."+ext;
-      const {error}=await client.storage.from(BUCKET).upload(path,file,{contentType:file.type,upsert:false});
-      if(error) throw error;
+    for (const item of validated) {
+      const path = "technicians/" + userId + "/" + crypto.randomUUID() + "." + item.ext;
+      const { error } = await client.storage.from(BUCKET).upload(path, item.file, {
+        contentType: item.file.type,
+        upsert: false
+      });
+      if (error) throw error;
       paths.push(path);
     }
     return paths;
-  } catch(error) {
-    if(paths.length) {
-      const {error:cleanupError}=await client.storage.from(BUCKET).remove(paths);
-      if(cleanupError) console.error("تعذر تنظيف الصور غير المكتملة:",cleanupError);
+  } catch (error) {
+    if (paths.length) {
+      await client.storage.from(BUCKET).remove(paths).catch(() => {});
     }
     throw error;
   }
 }
 
-function escapeText(value) {
-  return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+/* عرض الصور الحالية مع خيار إزالتها من الطلب الجديد دون المساس بالملف المنشور حاليًا */
+async function renderExistingPhotos(containerId, pathsGetter, pathsSetter) {
+  const host = $(containerId);
+  if (!host) return;
+  const paths = pathsGetter();
+  host.innerHTML = "";
+
+  if (!paths.length) {
+    host.classList.add("account-hidden");
+    return;
+  }
+
+  host.classList.remove("account-hidden");
+  const title = document.createElement("p");
+  title.className = "account-muted photo-preview-title";
+  title.textContent = `الصور المرفقة الحالية (${paths.length}): يمكنك إزالة أي صورة من الطلب الجديد.`;
+  host.appendChild(title);
+
+  const urlMap = new Map();
+  const { data } = await client.storage.from(BUCKET).createSignedUrls(paths, 3600).catch(() => ({ data: null }));
+  if (Array.isArray(data)) {
+    data.forEach(item => {
+      if (item?.path && item?.signedUrl) urlMap.set(item.path, item.signedUrl);
+    });
+  }
+
+  const list = document.createElement("div");
+  list.className = "photo-preview-list";
+
+  paths.forEach((path, idx) => {
+    const chip = document.createElement("div");
+    chip.className = "photo-chip";
+    const url = urlMap.get(path);
+    if (url) {
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = "صورة مرفقة " + (idx + 1);
+      chip.appendChild(img);
+    } else {
+      const span = document.createElement("span");
+      span.textContent = "صورة #" + (idx + 1);
+      chip.appendChild(span);
+    }
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "photo-remove-btn";
+    removeBtn.textContent = "إزالة";
+    removeBtn.addEventListener("click", () => {
+      pathsSetter(pathsGetter().filter(p => p !== path));
+      renderExistingPhotos(containerId, pathsGetter, pathsSetter);
+    });
+    chip.appendChild(removeBtn);
+    list.appendChild(chip);
+  });
+
+  host.appendChild(list);
 }
 
 async function loadNotifications(userId) {
-  const host=$("notifications");
-  host.textContent="جارٍ تحميل الإشعارات...";
-  const {data,error}=await client.from("technician_notifications")
+  const host = $("notifications");
+  host.textContent = "جارٍ تحميل الإشعارات...";
+  const { data, error } = await client.from("technician_notifications")
     .select("id,title,message,created_at,read_at")
-    .eq("user_id",userId).order("created_at",{ascending:false}).limit(20);
-  if(error) {
-    host.textContent="تعذر تحميل الإشعارات: "+error.message;
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(20);
+
+  if (error) {
+    host.textContent = "تعذر تحميل الإشعارات حاليًا.";
     return;
   }
-  host.innerHTML="";
-  if(!data?.length) {
-    host.textContent="لا توجد إشعارات جديدة حاليًا.";
+
+  host.innerHTML = "";
+  if (!data?.length) {
+    host.textContent = "لا توجد إشعارات جديدة حاليًا.";
     return;
   }
-  for(const item of data) {
-    const card=document.createElement("article");
-    card.className="account-notification"+(item.read_at?" is-read":"");
-    const date=new Date(item.created_at).toLocaleString("ar-SA");
-    card.innerHTML="<b>"+escapeText(item.title)+"</b><p>"+escapeText(item.message)+"</p><small>"+escapeText(date)+"</small>";
-    if(!item.read_at) {
-      const button=document.createElement("button");
-      button.type="button"; button.className="btn light";
-      button.textContent="تحديد كمقروء";
-      button.addEventListener("click",async()=>{
-        button.disabled=true;
-        const {error:updateError}=await client.from("technician_notifications")
-          .update({read_at:new Date().toISOString()}).eq("id",item.id);
-        if(updateError) { button.disabled=false; message("dashboardMessage","تعذر تحديث الإشعار: "+updateError.message,true); }
-        else { card.classList.add("is-read"); button.remove(); }
+
+  for (const item of data) {
+    const card = document.createElement("article");
+    card.className = "account-notification" + (item.read_at ? " is-read" : "");
+    const date = new Date(item.created_at).toLocaleString("ar-SA");
+    card.innerHTML =
+      "<b>" + escapeText(item.title) + "</b>" +
+      "<p>" + escapeText(item.message) + "</p>" +
+      "<small>" + escapeText(date) + "</small>";
+
+    if (!item.read_at) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn light";
+      button.textContent = "تحديد كمقروء";
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        const { error: updateError } = await client.from("technician_notifications")
+          .update({ read_at: new Date().toISOString() })
+          .eq("id", item.id);
+        if (updateError) {
+          button.disabled = false;
+          message("dashboardMessage", "تعذر تحديث حالة الإشعار.", true);
+        } else {
+          card.classList.add("is-read");
+          button.remove();
+        }
       });
       card.appendChild(button);
     }
     host.appendChild(card);
   }
 }
+
 function readForm(form) {
-  const fd=new FormData(form);
-  const data={
-    name:String(fd.get("name")||"").trim(),
-    phone:String(fd.get("phone")||"").trim(),
-    city:String(fd.get("city")||"").trim(),
-    areas:split(fd.get("areas")),
-    categories:split(fd.get("categories")),
-    description:String(fd.get("description")||"").trim()
+  const fd = new FormData(form);
+  const rawPhone = toWesternDigits(String(fd.get("phone") || "").trim());
+  const data = {
+    name: String(fd.get("name") || "").trim(),
+    phone: rawPhone,
+    city: String(fd.get("city") || "").trim(),
+    areas: split(fd.get("areas")),
+    categories: split(fd.get("categories")),
+    description: String(fd.get("description") || "").trim()
   };
-  if(!data.name||!data.phone||!data.city||!data.areas.length||!data.categories.length)
-    throw new Error("يرجى إكمال الاسم والهاتف والمدينة والأحياء والتخصصات.");
+
+  if (!data.name || !data.phone || !data.city || !data.areas.length || !data.categories.length) {
+    throw userError("يرجى إكمال الاسم والهاتف والمدينة والأحياء والتخصصات.");
+  }
+
+  const digitsCount = data.phone.replace(/\D/g, "").length;
+  if (digitsCount < 8 || digitsCount > 15) {
+    throw userError("يرجى إدخال رقم هاتف أو واتساب صحيح.");
+  }
+
   return data;
 }
+
+function fillForm(form, source) {
+  if (!form || !source) return;
+  for (const key of ["name", "phone", "city", "description"]) {
+    form.elements[key].value = source[key] || "";
+  }
+  form.elements.areas.value = (source.areas || []).join("، ");
+  form.elements.categories.value = (source.categories || []).join("، ");
+}
+
 async function loadAccount(user) {
   showDashboard(user);
-  message("accountState","جارٍ تحميل ملفك...");
+  message("accountState", "جارٍ تحميل ملفك...");
+  message("dashboardMessage", "");
   await loadNotifications(user.id);
-  const [profileResult, appResult]=await Promise.all([
-    client.from("technician_profiles").select("*").eq("user_id",user.id).maybeSingle(),
-    client.from("technician_applications").select("id,status,created_at,name,phone,city,areas,categories,description,photos").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1)
+
+  const [profileResult, appsResult] = await Promise.all([
+    client.from("technician_profiles").select("*").eq("user_id", user.id).maybeSingle(),
+    client.from("technician_applications")
+      .select("id,status,created_at,name,phone,city,areas,categories,description,photos")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(10)
   ]);
-  if(profileResult.error) throw profileResult.error;
-  if(appResult.error) throw appResult.error;
-  currentProfile=profileResult.data;
-  const latest=(appResult.data||[])[0];
-  if(currentProfile?.is_published) {
-    const form=$("profileForm");
-    for(const key of ["name","phone","city","description"]) form.elements[key].value=currentProfile[key]||"";
-    form.elements.areas.value=(currentProfile.areas||[]).join("، ");
-    form.elements.categories.value=(currentProfile.categories||[]).join("، ");
-    $("profileForm").classList.remove("account-hidden");
+
+  if (profileResult.error) throw profileResult.error;
+  if (appsResult.error) throw appsResult.error;
+
+  currentProfile = profileResult.data;
+  const applications = appsResult.data || [];
+  const latest = applications[0] || null;
+  const pendingApp = applications.find(item => item.status === "pending") || null;
+
+  if (currentProfile?.is_published) {
     $("applicationForm").classList.add("account-hidden");
-    const pendingEdit = latest?.status === "pending" &&
-      new Date(latest.created_at).getTime() > new Date(currentProfile.updated_at || currentProfile.created_at).getTime();
-    Array.from(form.elements).forEach(el => { el.disabled = pendingEdit; });
-    message("accountState", pendingEdit
-      ? "ملفك الحالي ما زال منشورًا. توجد تعديلات جديدة قيد مراجعة الإدارة، ولن تتغير بياناتك العامة حتى الموافقة عليها."
-      : "ملفك المهني منشور. أي تعديل ترسله سيذهب للمراجعة أولًا، وتبقى النسخة الحالية ظاهرة للزوار حتى الموافقة.");
+
+    if (pendingApp) {
+      $("profileForm").classList.add("account-hidden");
+      message(
+        "accountState",
+        "ملفك منشور حاليًا للزوار، ولديك طلب تعديل قيد المراجعة. ستبقى بياناتك المنشورة السابقة ظاهرة حتى توافق الإدارة على التعديلات الجديدة."
+      );
+      return;
+    }
+
+    const latestIsRejectedEdit = latest &&
+      latest.status === "rejected" &&
+      latest.id !== currentProfile.application_id &&
+      new Date(latest.created_at) >= new Date(currentProfile.updated_at || currentProfile.created_at);
+
+    const source = latestIsRejectedEdit ? latest : currentProfile;
+    fillForm($("profileForm"), source);
+    keptProfilePhotos = Array.isArray(source.photos) ? [...source.photos] : [];
+    await renderExistingPhotos("profileExistingPhotos", () => keptProfilePhotos, v => { keptProfilePhotos = v; });
+
+    $("profileForm").classList.remove("account-hidden");
+    message(
+      "accountState",
+      latestIsRejectedEdit
+        ? "ملفك السابق ما زال منشورًا للزوار، لكن لم تتم الموافقة على طلب التعديل الأخير. يمكنك مراجعة البيانات وإرسال طلب تعديل جديد."
+        : "ملفك المهني منشور حاليًا. يمكنك إرسال طلب تعديل جديد للمراجعة مع بقاء البيانات الحالية ظاهرة حتى الموافقة."
+    );
     return;
   }
+
   $("profileForm").classList.add("account-hidden");
-  $("applicationForm").classList.remove("account-hidden");
-  const source=currentProfile||latest;
-  if(source) {
-    const form=$("applicationForm");
-    for(const key of ["name","phone","city","description"]) form.elements[key].value=source[key]||"";
-    form.elements.areas.value=(source.areas||[]).join("، ");
-    form.elements.categories.value=(source.categories||[]).join("، ");
-  }
-  if(latest && latest.status==="pending") {
+
+  if (pendingApp) {
     $("applicationForm").classList.add("account-hidden");
-    message("accountState","طلبك قيد المراجعة. ستتمكن من إدارة ملفك بعد موافقة الإدارة.");
-  } else if(latest && latest.status==="rejected") {
-    message("accountState","لم تتم الموافقة على طلبك السابق. راجع بياناتك ثم أرسل طلبًا جديدًا.");
-  } else if(currentProfile && !currentProfile.is_published) {
-    message("accountState","ملفك غير منشور حاليًا. يمكنك تحديث بياناتك وإرسالها للمراجعة من جديد.");
+    message("accountState", "طلبك قيد المراجعة. لن يظهر ملفك للزوار حتى توافق الإدارة.");
+    return;
+  }
+
+  const source = latest || currentProfile;
+  if (source) {
+    fillForm($("applicationForm"), source);
+    keptAppPhotos = Array.isArray(source.photos) ? [...source.photos] : [];
   } else {
-    message("accountState","أكمل بياناتك المهنية لإرسال طلب الانضمام.");
+    $("applicationForm").reset();
+    keptAppPhotos = [];
+  }
+
+  await renderExistingPhotos("appExistingPhotos", () => keptAppPhotos, v => { keptAppPhotos = v; });
+  $("applicationForm").classList.remove("account-hidden");
+
+  if (latest && latest.status === "rejected") {
+    message("accountState", "لم تتم الموافقة على طلبك السابق. راجع بياناتك ثم أرسل طلبًا جديدًا.");
+  } else if (currentProfile && !currentProfile.is_published) {
+    message("accountState", "ملفك غير منشور حاليًا. يمكنك تحديث بياناتك وإرسالها للمراجعة من جديد.");
+  } else {
+    message("accountState", "أكمل بياناتك المهنية لإرسال طلب الانضمام.");
   }
 }
-$("showSignup").addEventListener("click",()=>toggleAuth("signup"));
-$("showLogin").addEventListener("click",()=>toggleAuth("login"));
 
-$("signupForm").addEventListener("submit",async e=>{
+$("showSignup").addEventListener("click", () => toggleAuth("signup"));
+$("showLogin").addEventListener("click", () => toggleAuth("login"));
+
+$("signupForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const form=e.currentTarget; setBusy(form,true); message("authMessage","جارٍ إنشاء الحساب...");
-  const email=$("signupEmail").value.trim();
-  const password=$("signupPassword").value;
-  if(password!==$("signupConfirm").value) {
-    message("authMessage","كلمتا المرور غير متطابقتين.",true); setBusy(form,false); return;
+  const form = e.currentTarget;
+  setBusy(form, true);
+  message("authMessage", "جارٍ إنشاء الحساب...");
+
+  const email = $("signupEmail").value.trim();
+  const password = $("signupPassword").value;
+  if (password !== $("signupConfirm").value) {
+    message("authMessage", "كلمتا المرور غير متطابقتين.", true);
+    setBusy(form, false);
+    return;
   }
+
   try {
-    const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:AUTH_REDIRECT_URL}});
-    if(error) throw error;
-    if(data.session && data.user) {
+    const { data, error } = await client.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: AUTH_REDIRECT_URL }
+    });
+    if (error) throw error;
+
+    if (data.session && data.user) {
       await loadAccount(data.user);
     } else {
       toggleAuth("login");
-      $("loginEmail").value=email;
-      message("authMessage","تم إنشاء الحساب. تحقق من بريدك الإلكتروني واضغط رابط التأكيد، ثم سجّل الدخول لإكمال بياناتك.");
+      $("loginEmail").value = email;
+      message("authMessage", "تم إنشاء الحساب. تحقق من بريدك الإلكتروني واضغط رابط التأكيد، ثم سجّل الدخول لإكمال بياناتك.");
     }
-  } catch(err) {
-    const target=$("dashboard").classList.contains("account-hidden")?"authMessage":"dashboardMessage";
-    message(target,"تعذر إنشاء الحساب: "+(err.message||"حدث خطأ."),true);
-  }
-  finally { setBusy(form,false); }
-});
-$("loginForm").addEventListener("submit",async e=>{
-  e.preventDefault(); const form=e.currentTarget; setBusy(form,true);
-  message("authMessage","جارٍ تسجيل الدخول...");
-  try {
-    const {data,error}=await client.auth.signInWithPassword({email:$("loginEmail").value.trim(),password:$("loginPassword").value});
-    if(error) throw error;
-    await loadAccount(data.user);
-  } catch(err) {
-    const target=$("dashboard").classList.contains("account-hidden")?"authMessage":"dashboardMessage";
-    message(target,"تعذر تسجيل الدخول: "+(err.message||"تحقق من البريد وكلمة المرور."),true);
-  }
-  finally { setBusy(form,false); }
-});
-$("resetPassword").addEventListener("click",async()=>{
-  const email=$("loginEmail").value.trim();
-  if(!email) { message("authMessage","اكتب بريدك الإلكتروني أولًا لإرسال رابط إعادة التعيين.",true); return; }
-  const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:AUTH_REDIRECT_URL});
-  message("authMessage",error?"تعذر إرسال الرابط: "+error.message:"إذا كان البريد مسجلًا، فسيصلك رابط إعادة تعيين كلمة المرور.");
-});
-$("logoutBtn").addEventListener("click",async()=>{
-  await client.auth.signOut(); currentUser=null; currentProfile=null;
-  $("dashboard").classList.add("account-hidden"); $("authPanel").classList.remove("account-hidden");
-  toggleAuth("login"); message("authMessage","تم تسجيل الخروج.");
-});
-$("applicationForm").addEventListener("submit",async e=>{
-  e.preventDefault(); const form=e.currentTarget; setBusy(form,true);
-  message("dashboardMessage","جارٍ رفع الصور وإرسال الطلب...");
-  let uploadedPaths=[];
-  let applicationSaved=false;
-  try {
-    const data=readForm(form);
-    const files=Array.from(form.elements.photos.files||[]);
-    const previousPhotos=currentProfile?.photos||[];
-    if(previousPhotos.length+files.length>6) throw new Error("إجمالي الصور لا يمكن أن يتجاوز 6 صور.");
-    uploadedPaths=await uploadPhotos(files,currentUser.id);
-    const photos=[...previousPhotos,...uploadedPaths];
-    const {error}=await client.from("technician_applications").insert({
-      ...data,user_id:currentUser.id,photos,status:"pending"
-    });
-    if(error) throw error;
-    applicationSaved=true;
-    form.reset(); form.classList.add("account-hidden");
-    message("accountState","تم استلام طلبك بنجاح وهو الآن قيد المراجعة.");
-    message("dashboardMessage","سيظهر ملفك في الدليل بعد موافقة الإدارة.");
-  } catch(err) {
-    if(!applicationSaved && uploadedPaths.length) {
-      const {error:cleanupError}=await client.storage.from(BUCKET).remove(uploadedPaths);
-      if(cleanupError) console.error("تعذر تنظيف الصور بعد فشل إرسال الطلب:",cleanupError);
-    }
-    message("dashboardMessage","تعذر إرسال الطلب: "+(err.message||"حدث خطأ."),true);
-  }
-  finally { setBusy(form,false); }
-});
-$("profileForm").addEventListener("submit",async e=>{
-  e.preventDefault(); const form=e.currentTarget; setBusy(form,true);
-  message("dashboardMessage","جارٍ حفظ التعديلات...");
-  try {
-    const data=readForm(form);
-    const files=Array.from(form.elements.photos.files||[]);
-    const oldPhotos=currentProfile.photos||[];
-    if(oldPhotos.length+files.length>6) throw new Error("إجمالي الصور لا يمكن أن يتجاوز 6 صور.");
-    const newPhotos=files.length?await uploadPhotos(files,currentUser.id):[];
-    const {error}=await client.from("technician_applications").insert({
-      ...data,
-      user_id:currentUser.id,
-      photos:[...oldPhotos,...newPhotos],
-      status:"pending"
-    });
-    if(error) {
-      if(newPhotos.length) {
-        const {error:cleanupError}=await client.storage.from(BUCKET).remove(newPhotos);
-        if(cleanupError) console.error("تعذر تنظيف الصور بعد فشل إرسال التعديلات:",cleanupError);
-      }
-      throw error;
-    }
-    form.elements.photos.value="";
-    Array.from(form.elements).forEach(el => { el.disabled = true; });
-    message("accountState","تم إرسال تعديلاتك إلى الإدارة للمراجعة. سيظل ملفك السابق منشورًا كما هو حتى تتم الموافقة.");
-    message("dashboardMessage","وصلت التعديلات بنجاح وهي الآن قيد المراجعة.");
-  } catch(err) { message("dashboardMessage","تعذر حفظ التعديلات: "+(err.message||"حدث خطأ."),true); }
-  finally { setBusy(form,false); }
-});
-/* معالجة رابط استعادة كلمة المرور من Supabase Auth */
-client.auth.onAuthStateChange((event) => {
-  if (event === "PASSWORD_RECOVERY") {
-    recoveryMode = true;
-    $("authPanel").classList.add("account-hidden");
-    $("dashboard").classList.add("account-hidden");
-    $("recoveryPanel").classList.remove("account-hidden");
-    message("recoveryMessage","أدخل كلمة المرور الجديدة.");
+  } catch (err) {
+    message("authMessage", friendlyError(err, "تعذر إنشاء الحساب حاليًا."), true);
+  } finally {
+    setBusy(form, false);
   }
 });
 
-$("passwordRecoveryForm")?.addEventListener("submit", async event => {
-  event.preventDefault();
-  const form=event.currentTarget;
-  setBusy(form,true);
-  const password=$("newPassword").value;
-  const confirmation=$("confirmNewPassword").value;
-  if(password.length<8 || password!==confirmation) {
-    message("recoveryMessage",password.length<8
-      ?"كلمة المرور يجب ألا تقل عن 8 أحرف."
-      :"كلمتا المرور غير متطابقتين.",true);
-    setBusy(form,false);
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  setBusy(form, true);
+  message("authMessage", "جارٍ تسجيل الدخول...");
+
+  try {
+    const { data, error } = await client.auth.signInWithPassword({
+      email: $("loginEmail").value.trim(),
+      password: $("loginPassword").value
+    });
+    if (error) throw error;
+    await loadAccount(data.user);
+  } catch (err) {
+    message("authMessage", friendlyError(err, "تعذر تسجيل الدخول، تحقق من البريد وكلمة المرور."), true);
+  } finally {
+    setBusy(form, false);
+  }
+});
+
+$("resetPassword").addEventListener("click", async () => {
+  const email = $("loginEmail").value.trim();
+  const btn = $("resetPassword");
+  if (!email) {
+    message("authMessage", "اكتب بريدك الإلكتروني أولًا لإرسال رابط إعادة التعيين.", true);
     return;
   }
+  btn.disabled = true;
+  message("authMessage", "جارٍ إرسال رابط الاستعادة...");
   try {
-    const {error}=await client.auth.updateUser({password});
-    if(error) throw error;
-    await client.auth.signOut();
-    $("recoveryPanel").classList.add("account-hidden");
-    $("authPanel").classList.remove("account-hidden");
-    toggleAuth("login");
-    message("authMessage","تم تغيير كلمة المرور بنجاح. يمكنك تسجيل الدخول الآن.");
-    window.history.replaceState({},document.title,window.location.pathname);
-  } catch(err) {
-    message("recoveryMessage","تعذر تغيير كلمة المرور: "+(err.message||"حدث خطأ."),true);
+    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: AUTH_REDIRECT_URL });
+    if (error) throw error;
+    message("authMessage", "إذا كان البريد مسجلًا، فسيصلك رابط إعادة تعيين كلمة المرور.");
+  } catch (err) {
+    message("authMessage", friendlyError(err, "تعذر إرسال رابط إعادة التعيين حاليًا."), true);
   } finally {
-    setBusy(form,false);
+    btn.disabled = false;
   }
 });
 
-(async function init(){
+$("recoveryForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const password = $("recoveryPassword").value;
+  if (password !== $("recoveryConfirm").value) {
+    message("authMessage", "كلمتا المرور غير متطابقتين.", true);
+    return;
+  }
+  setBusy(form, true);
+  message("authMessage", "جارٍ تحديث كلمة المرور...");
   try {
-    const {data,error}=await client.auth.getSession();
-    if(error) throw error;
-    if(data.session && !recoveryMode) await loadAccount(data.session.user);
-  } catch(err) { message("authMessage","تعذر تهيئة الحساب: "+(err.message||"تحقق من الاتصال."),true); }
+    const { data, error } = await client.auth.updateUser({ password });
+    if (error) throw error;
+    isRecoveryMode = false;
+    form.reset();
+    if (window.location.hash) {
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+    if (data?.user) {
+      await loadAccount(data.user);
+      message("dashboardMessage", "تم تحديث كلمة المرور بنجاح.");
+    } else {
+      toggleAuth("login");
+      message("authMessage", "تم تحديث كلمة المرور بنجاح. يمكنك الآن تسجيل الدخول.");
+    }
+  } catch (err) {
+    message("authMessage", friendlyError(err, "تعذر تحديث كلمة المرور."), true);
+  } finally {
+    setBusy(form, false);
+  }
+});
+
+$("logoutBtn").addEventListener("click", async () => {
+  await client.auth.signOut();
+  currentUser = null;
+  currentProfile = null;
+  keptAppPhotos = [];
+  keptProfilePhotos = [];
+  isRecoveryMode = false;
+  $("dashboard").classList.add("account-hidden");
+  $("authPanel").classList.remove("account-hidden");
+  toggleAuth("login");
+  message("authMessage", "تم تسجيل الخروج.");
+});
+
+/* إرسال طلب انضمام جديد (أو إعادة تقديم بعد رفض) */
+$("applicationForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  setBusy(form, true);
+  message("dashboardMessage", "جارٍ رفع الصور وإرسال الطلب...");
+
+  let uploadedPaths = [];
+  let applicationSaved = false;
+
+  try {
+    const data = readForm(form);
+    const files = Array.from(form.elements.photos.files || []);
+    if (keptAppPhotos.length + files.length > 6) {
+      throw userError("إجمالي الصور لا يمكن أن يتجاوز 6 صور.");
+    }
+    uploadedPaths = files.length ? await uploadPhotos(files, currentUser.id) : [];
+    const photos = [...keptAppPhotos, ...uploadedPaths];
+
+    const { error } = await client.from("technician_applications").insert({
+      ...data,
+      user_id: currentUser.id,
+      photos,
+      status: "pending"
+    });
+    if (error) throw error;
+
+    applicationSaved = true;
+    form.reset();
+    form.classList.add("account-hidden");
+    message("accountState", "تم استلام طلبك بنجاح وهو الآن قيد المراجعة.");
+    message("dashboardMessage", "سيظهر ملفك في الدليل بعد موافقة الإدارة.");
+  } catch (err) {
+    if (!applicationSaved && uploadedPaths.length) {
+      await client.storage.from(BUCKET).remove(uploadedPaths).catch(() => {});
+    }
+    message("dashboardMessage", friendlyError(err, "تعذر إرسال الطلب حاليًا."), true);
+  } finally {
+    setBusy(form, false);
+  }
+});
+
+/* إرسال طلب تعديل لملف منشور كسجل جديد مستقل بحالة pending دون المساس بالملف المنشور */
+$("profileForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  setBusy(form, true);
+  message("dashboardMessage", "جارٍ إرسال طلب التعديل للمراجعة...");
+
+  let uploadedPaths = [];
+  let applicationSaved = false;
+
+  try {
+    const data = readForm(form);
+    const files = Array.from(form.elements.photos.files || []);
+    if (keptProfilePhotos.length + files.length > 6) {
+      throw userError("إجمالي الصور لا يمكن أن يتجاوز 6 صور.");
+    }
+    uploadedPaths = files.length ? await uploadPhotos(files, currentUser.id) : [];
+    const photos = [...keptProfilePhotos, ...uploadedPaths];
+
+    const { error } = await client.from("technician_applications").insert({
+      ...data,
+      user_id: currentUser.id,
+      photos,
+      status: "pending"
+    });
+    if (error) throw error;
+
+    applicationSaved = true;
+    form.elements.photos.value = "";
+    form.classList.add("account-hidden");
+    message(
+      "accountState",
+      "تم استلام طلب التعديل بنجاح وهو قيد المراجعة. ستبقى بياناتك الحالية منشورة حتى تتم الموافقة على التعديلات الجديدة."
+    );
+    message("dashboardMessage", "تم إرسال التعديلات للمراجعة بنجاح.");
+  } catch (err) {
+    if (!applicationSaved && uploadedPaths.length) {
+      await client.storage.from(BUCKET).remove(uploadedPaths).catch(() => {});
+    }
+    message("dashboardMessage", friendlyError(err, "تعذر إرسال طلب التعديل حاليًا."), true);
+  } finally {
+    setBusy(form, false);
+  }
+});
+
+client.auth.onAuthStateChange((event, session) => {
+  if (event === "PASSWORD_RECOVERY") {
+    showRecoveryScreen();
+  } else if (event === "SIGNED_IN" && session?.user && !isRecoveryMode && !currentUser) {
+    loadAccount(session.user).catch(err => {
+      message("authMessage", friendlyError(err, "تعذر تحميل بيانات الحساب."), true);
+    });
+  }
+});
+
+(async function init() {
+  try {
+    if (window.location.hash.includes("type=recovery")) {
+      showRecoveryScreen();
+      return;
+    }
+    const { data, error } = await client.auth.getSession();
+    if (error) throw error;
+    if (data.session && !isRecoveryMode) {
+      await loadAccount(data.session.user);
+    }
+  } catch (err) {
+    message("authMessage", friendlyError(err, "تعذر تهيئة الحساب، تحقق من الاتصال."), true);
+  }
 })();

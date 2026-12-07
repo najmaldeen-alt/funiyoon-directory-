@@ -20,7 +20,7 @@
   <section class="account-panel" id="authPanel">
     <h1>بوابة الفنيين</h1>
     <p class="account-muted">هذه الصفحة للفني أو الحرفي الذي يريد إضافة خدمته. العملاء يستطيعون تصفح الدليل دون إنشاء حساب.</p>
-    <div class="account-tabs">
+    <div class="account-tabs" id="authTabs">
       <button type="button" id="showSignup" class="active">إنشاء حساب جديد</button>
       <button type="button" id="showLogin">لدي حساب بالفعل</button>
     </div>
@@ -36,18 +36,14 @@
       <button class="btn full" type="submit">تسجيل الدخول</button>
       <button class="btn light full" type="button" id="resetPassword">نسيت كلمة المرور؟</button>
     </form>
-    <p id="authMessage" class="account-message" role="status" aria-live="polite"></p>
-  </section>
-
-  <section class="account-panel account-hidden" id="recoveryPanel">
-    <h2>تعيين كلمة مرور جديدة</h2>
-    <p class="account-muted">أدخل كلمة المرور الجديدة لتتمكن من الدخول إلى حسابك.</p>
-    <form id="passwordRecoveryForm">
-      <label>كلمة المرور الجديدة<input id="newPassword" type="password" minlength="8" autocomplete="new-password" required></label>
-      <label>تأكيد كلمة المرور<input id="confirmNewPassword" type="password" minlength="8" autocomplete="new-password" required></label>
-      <button class="btn full" type="submit">حفظ كلمة المرور</button>
+    <form id="recoveryForm" class="account-hidden">
+      <h3>تعيين كلمة مرور جديدة</h3>
+      <p class="account-muted">أدخل كلمة المرور الجديدة لحسابك ثم احفظها.</p>
+      <label>كلمة المرور الجديدة (8 أحرف على الأقل)<input id="recoveryPassword" type="password" minlength="8" autocomplete="new-password" required></label>
+      <label>تأكيد كلمة المرور الجديدة<input id="recoveryConfirm" type="password" minlength="8" autocomplete="new-password" required></label>
+      <button class="btn full" type="submit">حفظ كلمة المرور الجديدة</button>
     </form>
-    <p id="recoveryMessage" class="account-message" role="status" aria-live="polite"></p>
+    <p id="authMessage" class="account-message" role="status" aria-live="polite"></p>
   </section>
 
   <section class="account-panel account-hidden" id="dashboard">
@@ -70,22 +66,24 @@
       <label>الأحياء التي تخدمها<input name="areas" required placeholder="مثال: النسيم، الروضة، الملز"></label>
       <label>التخصصات<input name="categories" required placeholder="مثال: كهرباء، سباكة"></label>
       <label>وصف الخدمات<textarea name="description" rows="4" maxlength="1200"></textarea></label>
+      <div id="appExistingPhotos" class="photo-preview-grid account-hidden"></div>
       <label>صور أعمالك (اختياري، حتى 6 صور، 5 ميجابايت للصورة)<input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
       <button class="btn full" type="submit">إرسال للمراجعة</button>
     </form>
 
     <form id="profileForm" class="account-hidden">
-      <h3>إدارة ملفي المنشور</h3>
-      <p><span class="profile-status approved">ملفك منشور في الدليل</span></p>
-      <p class="account-muted">أرسل التعديلات للمراجعة أولًا. ستبقى بياناتك الحالية منشورة حتى توافق الإدارة على التحديث. لا تحذف صورك القديمة عند إضافة صور جديدة.</p>
+      <h3>طلب تعديل بيانات ملفي المنشور</h3>
+      <p><span class="profile-status approved">ملفك منشور حاليًا في الدليل</span></p>
+      <p class="account-muted">أي تعديل ترسله هنا يخضع لمراجعة الإدارة أولًا. تبقى بياناتك المنشورة الحالية ظاهرة للزوار حتى تتم الموافقة على التعديلات الجديدة.</p>
       <label>الاسم أو اسم النشاط<input name="name" required maxlength="120"></label>
       <label>رقم الهاتف أو واتساب<input name="phone" required inputmode="tel" maxlength="30"></label>
       <label>المدينة<input name="city" required maxlength="100"></label>
       <label>الأحياء التي تخدمها<input name="areas" required></label>
       <label>التخصصات<input name="categories" required></label>
       <label>وصف الخدمات<textarea name="description" rows="4" maxlength="1200"></textarea></label>
-      <label>إضافة صور جديدة (اختياري، إجمالي الصور لا يتجاوز 6)<input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
-      <button class="btn full" type="submit">حفظ التعديلات</button>
+      <div id="profileExistingPhotos" class="photo-preview-grid account-hidden"></div>
+      <label>إضافة صور جديدة لطلب التعديل (اختياري، إجمالي الصور لا يتجاوز 6)<input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+      <button class="btn full" type="submit">إرسال طلب التعديل للمراجعة</button>
     </form>
     <p id="dashboardMessage" class="account-message" role="status" aria-live="polite"></p>
   </section>
