@@ -609,34 +609,34 @@ async function loadReports() {
 
 async function unpublishFromReport(reportItem, profile, card) {
   if (!profile?.application_id) return;
-  if (!confirm("سيتم إلغاء نشر ملف (" + (profile.name || reportItem.technician_name) + ") وإخفاؤه عن الزوار. هل تريد المتابعة؟")) return;
+  if (!confirm("سيتم إلغاء نشر ملف (" + (profile.name || reportItem.technician_name) + ") وإخفاؤه عن الزوار، مع تحديث البلاغ في عملية واحدة. هل تريد المتابعة؟")) return;
 
   setCardBusy(card, true);
-  $("reportsStatus").textContent = "جارٍ إلغاء نشر الملف...";
+  $("reportsStatus").textContent = "جارٍ إلغاء نشر الملف وتحديث البلاغ...";
 
-  const { error: appError } = await client
-    .from("technician_applications")
-    .update({ status: "pending", reviewed_at: new Date().toISOString() })
-    .eq("id", profile.application_id);
+  const { data, error } = await client.rpc("admin_unpublish_technician_from_report", {
+    p_report_id: reportItem.id
+  });
 
-  if (appError) {
-    $("reportsStatus").textContent = "تعذر إلغاء نشر الملف: " + appError.message;
+  if (error) {
+    $("reportsStatus").textContent = "تعذر تنفيذ العملية دون تغيير جزئي: " + error.message;
     setCardBusy(card, false);
     return;
   }
 
-  const { error: reportError } = await client
-    .from("technician_reports")
-    .update({ status: "reviewed", reviewed_at: new Date().toISOString() })
-    .eq("id", reportItem.id);
-
-  if (reportError) {
-    $("reportsStatus").textContent = "أُلغي نشر الملف، لكن تعذر تحديث حالة البلاغ. حدّث القائمة للتحقق.";
+  if (!data?.unpublished) {
+    const reasons = {
+      profile_not_found: "لم يعد الملف المرتبط بالبلاغ موجودًا.",
+      application_link_missing: "لا يوجد طلب انضمام مرتبط بهذا الملف.",
+      already_unpublished: "الملف غير منشور بالفعل."
+    };
+    $("reportsStatus").textContent = reasons[data?.reason] || "لم تكتمل العملية. حدّث القائمة للتحقق من الحالة.";
     setCardBusy(card, false);
     await refreshAll();
     return;
   }
 
+  $("reportsStatus").textContent = "تم إلغاء نشر الملف وتحديث البلاغ بنجاح.";
   await refreshAll();
 }
 

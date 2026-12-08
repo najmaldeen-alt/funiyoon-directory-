@@ -1,0 +1,80 @@
+name: Comprehensive repository audit
+
+on:
+  push:
+    branches: ["test/comprehensive-audit-dec-2026"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comprehensive-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check every JavaScript file
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            echo "Checking $file"
+            node --check "$file"
+          done < <(find . -type f -name '*.js' -not -path './.git/*' -print0)
+
+      - name: Audit tracked files, HTML links, DOM ids, CSS, XML, JSON and sitemap
+        run: python .github/scripts/audit_repository.py
+
+      - name: Parse every SQL migration
+        run: |
+          python -m pip install --disable-pip-version-check pglast
+          python - <<'PY'
+          from pathlib import Path
+          from pglast import parse_sql
+          files = sorted(Path("supabase/migrations").glob("*.sql"))
+          if not files:
+              raise SystemExit("No migration SQL files found.")
+          for path in files:
+              parse_sql(path.read_text(encoding="utf-8"))
+              print("SQL OK:", path)
+          print("Parsed", len(files), "migration file(s).")
+          PY
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check both Supabase Edge Functions
+        run: |
+          deno check --no-config supabase/functions/report-technician/index.ts
+          deno check --no-config supabase/functions/delete-technician-report/index.ts
+
+      - name: Parse every GitHub Actions workflow
+        shell: bash
+        run: |
+          ruby -e 'require "yaml"; ARGV.each { |f| YAML.parse_file(f); puts "YAML OK: #{f}" }' .github/workflows/*.yml
+
+      - name: Read-only production Supabase smoke tests
+        run: node .github/scripts/smoke_supabase.mjs

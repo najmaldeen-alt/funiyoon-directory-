@@ -12,6 +12,11 @@ let keptAppPhotos = [];
 let keptProfilePhotos = [];
 let isRecoveryMode = false;
 
+// Prevent the SIGNED_IN event and initial getSession() from loading the same
+// technician account twice when they complete concurrently.
+let accountLoadPromise = null;
+let accountLoadUserId = null;
+
 // حماية واجهة المصادقة من النقر المتكرر وإرسال الطلبات المتزامنة.
 let loginAttemptInFlight = false;
 let loginCooldownUntil = 0;
@@ -334,7 +339,7 @@ function fillForm(form, source) {
   form.elements.categories.value = (source.categories || []).join("، ");
 }
 
-async function loadAccount(user) {
+async function loadAccountData(user) {
   showDashboard(user);
   message("accountState", "جارٍ تحميل ملفك...");
   message("dashboardMessage", "");
@@ -416,6 +421,36 @@ async function loadAccount(user) {
   } else {
     message("accountState", "أكمل بياناتك المهنية لإرسال طلب الانضمام.");
   }
+}
+
+// Reuse an in-flight load for the same account instead of issuing duplicate
+// profile, application, and notification queries.
+function loadAccount(user) {
+  if (!user?.id) return Promise.resolve();
+  if (accountLoadPromise && accountLoadUserId === user.id) {
+    return accountLoadPromise;
+  }
+
+  const pending = loadAccountData(user);
+  accountLoadUserId = user.id;
+  accountLoadPromise = pending;
+
+  pending.then(
+    () => {
+      if (accountLoadPromise === pending) {
+        accountLoadPromise = null;
+        accountLoadUserId = null;
+      }
+    },
+    () => {
+      if (accountLoadPromise === pending) {
+        accountLoadPromise = null;
+        accountLoadUserId = null;
+      }
+    }
+  );
+
+  return pending;
 }
 
 $("showSignup").addEventListener("click", () => toggleAuth("signup"));
