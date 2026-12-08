@@ -341,3 +341,57 @@ footer{background:#082f25}
 .report-evidence{margin:12px 0;padding:10px;background:#f7fbf8;border:1px solid var(--line);border-radius:12px}
 .report-evidence b{display:block;margin-bottom:8px}
 .report-evidence img{display:block;width:min(100%,360px);max-height:320px;object-fit:contain;border-radius:9px;background:#fff}
+
+
+/* رسائل التنبيه المنبثقة أمام المستخدم */
+.user-notice-dialog{
+  width:min(440px,calc(100% - 28px));
+  max-width:calc(100% - 28px);
+  border:0;
+  border-radius:20px;
+  padding:0;
+  color:var(--ink);
+  background:transparent;
+  box-shadow:0 24px 90px rgba(0,0,0,.28);
+}
+.user-notice-dialog::backdrop{
+  background:rgba(8,28,20,.68);
+  backdrop-filter:blur(4px);
+}
+.user-notice-card{
+  padding:26px 22px 22px;
+  border:1px solid #dce9df;
+  border-radius:20px;
+  background:#fff;
+  text-align:center;
+  direction:rtl;
+}
+.user-notice-mark{
+  display:grid;
+  place-items:center;
+  width:54px;
+  height:54px;
+  margin:0 auto 10px;
+  border-radius:50%;
+  background:#e6f4eb;
+  color:#146b50;
+  font-size:30px;
+  font-weight:800;
+}
+.user-notice-dialog h2{margin:4px 0 8px;font-size:24px}
+.user-notice-dialog p{
+  white-space:pre-line;
+  margin:0 0 20px;
+  color:#344d40;
+  font-size:17px;
+  font-weight:700;
+  line-height:1.9;
+  overflow-wrap:anywhere;
+}
+.user-notice-dialog .btn{width:100%;min-height:48px}
+.user-notice-dialog.is-error .user-notice-mark{background:#fdeaea;color:#a83232}
+.user-notice-dialog.is-error h2{color:#a83232}
+@media(max-width:480px){
+  .user-notice-card{padding:22px 17px 18px}
+  .user-notice-dialog p{font-size:16px}
+}
