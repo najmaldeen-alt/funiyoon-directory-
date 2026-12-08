@@ -273,21 +273,38 @@ async function loadNotifications(userId) {
       button.type = "button";
       button.className = "btn light";
       button.textContent = "تحديد كمقروء";
-      button.addEventListener("click", async () => {
+
+      const markAsRead = async () => {
         button.disabled = true;
+        const { error: updateError } = await client.from("technician_notifications")
+          .update({ read_at: new Date().toISOString() })
+          .eq("id", item.id);
+        if (updateError) {
+          button.disabled = false;
+          throw updateError;
+        }
+        card.classList.add("is-read");
+        button.remove();
+      };
+
+      button.addEventListener("click", async () => {
         try {
-          const { error: updateError } = await client.from("technician_notifications")
-            .update({ read_at: new Date().toISOString() })
-            .eq("id", item.id);
-          if (updateError) throw updateError;
-          card.classList.add("is-read");
-          button.remove();
+          await markAsRead();
         } catch {
           message("dashboardMessage", "تعذر تحديث حالة الإشعار بسبب مشكلة اتصال. حاول مرة أخرى.", true);
-          button.disabled = false;
         }
       });
       card.appendChild(button);
+
+      if (typeof window.showUserNotice === "function") {
+        window.showUserNotice(
+          item.title + "\n\n" + item.message,
+          false,
+          markAsRead,
+          "إشعار من إدارة الموقع",
+          "قرأت الإشعار"
+        );
+      }
     }
     host.appendChild(card);
   }
