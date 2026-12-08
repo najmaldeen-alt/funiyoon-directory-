@@ -449,15 +449,8 @@ async function loadWorkers() {
     .order("created_at", { ascending: false });
 
   if (result.error) {
-    result = await supabaseClient
-      .from("technician_profiles")
-      .select("id,name,phone,city,areas,categories,description,photos")
-      .eq("is_published", true)
-      .order("created_at", { ascending: false });
-  }
-
-  if (result.error) {
-    throw new Error("تعذر الاتصال بقاعدة البيانات حاليًا.");
+    console.error("published_technicians query failed:", result.error);
+    throw new Error("تعذر تحميل الدليل حاليًا. يرجى المحاولة مرة أخرى لاحقًا.");
   }
 
   workers = result.data || [];
