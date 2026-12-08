@@ -21,6 +21,7 @@ jobs:
           node --check app.js
           node --check admin.js
           node --check technician.js
+          node --check notice.js
       - name: Validate public data files
         run: |
           node -e "const fs=require('fs'); const data=JSON.parse(fs.readFileSync('workers.json','utf8')); if (!Array.isArray(data)) process.exit(1);"
@@ -31,5 +32,6 @@ jobs:
           test -s admin.html
           test -s technician.html
           test -s style.css
+          test -s notice.js
           test -s robots.txt
           test -s sitemap.xml
