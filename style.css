@@ -380,6 +380,7 @@ footer{background:#082f25}
 }
 .user-notice-dialog h2{margin:4px 0 8px;font-size:24px}
 .user-notice-dialog p{
+  white-space:pre-line;
   margin:0 0 20px;
   color:#344d40;
   font-size:17px;
