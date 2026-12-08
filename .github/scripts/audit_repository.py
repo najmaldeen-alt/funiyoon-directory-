@@ -67,6 +67,7 @@ class PageParser(HTMLParser):
         self.ids: set[str] = set()
         self.duplicates: set[str] = set()
         self.references: list[tuple[str, str]] = []
+        self.id_references: list[str] = []
         self.meta_robots: list[str] = []
         self.meta_images: list[str] = []
         self._seen: set[str] = set()
@@ -88,7 +89,7 @@ class PageParser(HTMLParser):
         for key in ("for", "aria-controls", "aria-labelledby", "aria-describedby"):
             value = values.get(key, "").strip()
             if value:
-                self.references.extend((key, part) for part in value.split())
+                self.id_references.extend(value.split())
 
         if tag.lower() == "meta":
             if values.get("name", "").lower() == "robots":
@@ -111,6 +112,9 @@ for path in files:
 
 # Resolve local HTML, script, stylesheet, image and form references.
 for page_name, parser in pages.items():
+    for referenced_id in parser.id_references:
+        check(referenced_id in parser.ids,
+              f"{page_name}: label/ARIA reference points to missing id: {referenced_id}")
     page_path = Path(page_name)
     for kind, raw in parser.references:
         value = raw.strip()
