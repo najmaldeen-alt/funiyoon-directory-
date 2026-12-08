@@ -1,0 +1,274 @@
+name: Sitemap diagnostics
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Deploy static content to Pages"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sitemap-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.name == 'Deploy static content to Pages')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout deployed source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Diagnose published sitemap and robots
+        shell: bash
+        run: |
+          python - <<'PY'
+          import html.parser
+          import os
+          import sys
+          import time
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          import urllib.robotparser
+          import xml.etree.ElementTree as ET
+
+          BASE = "https://najmaldeen-alt.github.io/funiyoon-directory-/"
+          SITEMAP_URL = urllib.parse.urljoin(BASE, "sitemap.xml")
+          ROBOTS_URL = urllib.parse.urljoin(BASE, "robots.txt")
+          NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
+          TIMEOUT = 25
+          failures = []
+          report = []
+
+          def log(message=""):
+              print(message, flush=True)
+              report.append(message)
+
+          def fail(message):
+              failures.append(message)
+              log("❌ FAIL: " + message)
+
+          class RedirectRecorder(urllib.request.HTTPRedirectHandler):
+              def __init__(self):
+                  super().__init__()
+                  self.chain = []
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  self.chain.append((code, req.full_url, newurl))
+                  return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+          def fetch(url, attempts=1, label="resource"):
+              last_error = None
+              for attempt in range(1, attempts + 1):
+                  recorder = RedirectRecorder()
+                  opener = urllib.request.build_opener(recorder)
+                  req = urllib.request.Request(url, headers={
+                      "User-Agent": "Funiyoon-Sitemap-Diagnostics/1.0 (+GitHub Actions)",
+                      "Accept": "application/xml,text/xml,text/plain,text/html,*/*"
+                  })
+                  try:
+                      with opener.open(req, timeout=TIMEOUT) as response:
+                          body = response.read(10 * 1024 * 1024 + 1)
+                          result = {
+                              "status": response.status,
+                              "headers": response.headers,
+                              "final_url": response.geturl(),
+                              "body": body,
+                              "redirects": recorder.chain,
+                              "error": None
+                          }
+                  except urllib.error.HTTPError as exc:
+                      result = {
+                          "status": exc.code,
+                          "headers": exc.headers,
+                          "final_url": exc.geturl(),
+                          "body": exc.read(1024 * 1024),
+                          "redirects": recorder.chain,
+                          "error": f"HTTPError: {exc}"
+                      }
+                  except Exception as exc:
+                      last_error = f"{type(exc).__name__}: {exc}"
+                      log(f"  Attempt {attempt}/{attempts}: connection/redirect error: {last_error}")
+                      if attempt < attempts:
+                          time.sleep(min(10 * attempt, 30))
+                          continue
+                      return {"status": None, "headers": {}, "final_url": None,
+                              "body": b"", "redirects": recorder.chain, "error": last_error}
+                  if result["status"] in (200, 206):
+                      return result
+                  last_error = result["error"] or f"HTTP {result['status']}"
+                  if attempt < attempts:
+                      log(f"  Attempt {attempt}/{attempts}: {last_error}; retrying after deployment.")
+                      time.sleep(min(10 * attempt, 30))
+                      continue
+                  return result
+              return {"status": None, "headers": {}, "final_url": None,
+                      "body": b"", "redirects": [], "error": last_error}
+
+          def log_response(label, result):
+              headers = result["headers"]
+              log(f"\n--- {label} ---")
+              log(f"Requested URL: {label}")
+              log(f"HTTP Status Code: {result['status']}")
+              log(f"Content-Type: {headers.get('Content-Type', '(missing)')}")
+              log(f"Final URL: {result['final_url']}")
+              log(f"Response size: {len(result['body'])} bytes")
+              log("Redirect chain: " + (repr(result["redirects"]) if result["redirects"] else "none"))
+              log("Response headers:")
+              for key, value in headers.items():
+                  log(f"  {key}: {value}")
+              if result["error"]:
+                  log("Connection/HTTP error: " + result["error"])
+              else:
+                  log("Connection/HTTP error: none")
+
+          class RobotsMetaParser(html.parser.HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.directives = []
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() != "meta":
+                      return
+                  values = {k.lower(): (v or "") for k, v in attrs}
+                  if values.get("name", "").lower() in ("robots", "googlebot"):
+                      self.directives.append(values.get("content", "").lower())
+
+          log("SITEMAP / ROBOTS LIVE DIAGNOSTIC")
+          log("Target site: " + BASE)
+          log("This job is read-only; it does not modify published files or access Supabase.")
+
+          sitemap = fetch(SITEMAP_URL, attempts=12, label="sitemap.xml")
+          log_response(SITEMAP_URL, sitemap)
+          if sitemap["status"] != 200:
+              fail(f"sitemap.xml did not return HTTP 200 (received {sitemap['status']}).")
+          sitemap_type = sitemap["headers"].get("Content-Type", "").lower()
+          if not any(t in sitemap_type for t in ("application/xml", "text/xml", "application/xhtml+xml")):
+              fail(f"sitemap Content-Type is missing or not an XML media type: {sitemap_type or '(missing)'}")
+          if len(sitemap["body"]) > 10 * 1024 * 1024:
+              fail("sitemap.xml exceeds the 10 MiB diagnostic safety limit.")
+          if sitemap["final_url"] and sitemap["final_url"].rstrip("/") != SITEMAP_URL.rstrip("/"):
+              log("⚠️ Sitemap URL redirected to a different final URL.")
+          if sitemap["error"]:
+              fail("sitemap request reported an error: " + sitemap["error"])
+
+          robots = fetch(ROBOTS_URL, attempts=12, label="robots.txt")
+          log_response(ROBOTS_URL, robots)
+          if robots["status"] != 200:
+              fail(f"robots.txt did not return HTTP 200 (received {robots['status']}).")
+          if robots["error"]:
+              fail("robots request reported an error: " + robots["error"])
+
+          parser = urllib.robotparser.RobotFileParser()
+          parser.set_url(ROBOTS_URL)
+          try:
+              robots_text = robots["body"].decode("utf-8-sig")
+              parser.parse(robots_text.splitlines())
+              sitemap_lines = [line.split(":", 1)[1].strip()
+                               for line in robots_text.splitlines()
+                               if line.strip().lower().startswith("sitemap:") and ":" in line]
+              log("\n--- robots.txt validation ---")
+              log("Sitemap directives: " + repr(sitemap_lines))
+              if SITEMAP_URL not in sitemap_lines:
+                  fail("robots.txt does not contain the exact expected Sitemap URL.")
+              else:
+                  log("✅ robots Sitemap directive matches the expected sitemap URL.")
+          except Exception as exc:
+              robots_text = ""
+              fail(f"robots.txt could not be decoded/parsed: {type(exc).__name__}: {exc}")
+
+          page_urls = []
+          if sitemap["status"] == 200 and sitemap["body"]:
+              log("\n--- XML parsing and sitemap structure ---")
+              try:
+                  root = ET.fromstring(sitemap["body"])
+                  expected_root = f"{{{NS}}}urlset"
+                  if root.tag != expected_root:
+                      fail(f"XML root/namespace incorrect. Expected {{{NS}}}urlset; got {root.tag!r}.")
+                  else:
+                      log(f"✅ XML parsed successfully; namespace is {NS}.")
+                  entries = root.findall(f"{{{NS}}}url")
+                  if not entries:
+                      fail("Sitemap contains no url entries.")
+                  else:
+                      log(f"Found {len(entries)} url entries.")
+                  for index, entry in enumerate(entries, 1):
+                      locs = entry.findall(f"{{{NS}}}loc")
+                      if len(locs) != 1 or not (locs[0].text or "").strip():
+                          fail(f"url entry #{index} must contain exactly one non-empty loc element.")
+                          continue
+                      loc = locs[0].text.strip()
+                      parsed = urllib.parse.urlparse(loc)
+                      if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                          fail(f"url entry #{index} has an invalid absolute URL: {loc!r}")
+                          continue
+                      page_urls.append(loc)
+                      log(f"Entry #{index} loc: {loc}")
+                  if len(page_urls) != len(set(page_urls)):
+                      fail("Sitemap contains duplicate loc URLs.")
+              except ET.ParseError as exc:
+                  fail(f"Real XML parser rejected sitemap.xml: {exc}")
+              except Exception as exc:
+                  fail(f"Unexpected XML validation error: {type(exc).__name__}: {exc}")
+
+          class HeaderRecorder(urllib.request.HTTPRedirectHandler):
+              pass
+
+          log("\n--- Listed page HTTP / indexability checks ---")
+          if not page_urls:
+              log("No valid loc URLs were available to test.")
+          for index, page_url in enumerate(page_urls, 1):
+              parsed_page = urllib.parse.urlparse(page_url)
+              parsed_base = urllib.parse.urlparse(BASE)
+              if parsed_page.scheme != "https" or parsed_page.netloc != parsed_base.netloc:
+                  fail(f"loc #{index} is not an HTTPS URL on the expected site host: {page_url}")
+                  continue
+              page = fetch(page_url, attempts=1, label=f"page #{index}")
+              log_response(page_url, page)
+              if page["status"] != 200:
+                  fail(f"Listed page #{index} did not return HTTP 200: {page_url} (status {page['status']}).")
+                  continue
+              if not page["headers"].get("Content-Type", "").lower().startswith("text/html"):
+                  fail(f"Listed page #{index} is not served as text/html: {page_url}")
+              if not parser.can_fetch("*", page_url):
+                  fail(f"robots.txt rules disallow crawling listed page #{index}: {page_url}")
+              xrobots = page["headers"].get("X-Robots-Tag", "").lower()
+              meta = RobotsMetaParser()
+              try:
+                  meta.feed(page["body"].decode("utf-8", errors="replace"))
+              except Exception as exc:
+                  fail(f"Could not inspect page #{index} HTML metadata: {exc}")
+              directives = xrobots + " " + " ".join(meta.directives)
+              log(f"X-Robots-Tag: {xrobots or '(missing)'}")
+              log(f"Meta robots directives: {meta.directives or '(missing)'}")
+              if "noindex" in directives:
+                  fail(f"Listed page #{index} contains a noindex directive: {page_url}")
+              else:
+                  log(f"✅ Listed page #{index} returned HTTP 200 and has no detected noindex directive.")
+
+          log("\n================ FINAL RESULT ================")
+          if failures:
+              log(f"FAILURE: {len(failures)} diagnostic check(s) failed.")
+              for item in failures:
+                  log(" - " + item)
+          else:
+              log("SUCCESS: all sitemap, robots, XML, HTTP, and indexability checks passed.")
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as stream:
+                  stream.write("# Sitemap diagnostics report\n\n")
+                  stream.write("**Result:** " + ("FAILURE" if failures else "SUCCESS") + "\n\n")
+                  stream.write("\n".join(report))
+                  stream.write("\n")
+          sys.exit(1 if failures else 0)
+          PY
