@@ -9,6 +9,43 @@ const headers = { apikey: key, Authorization: "Bearer " + key };
 const failures = [];
 const warnings = [];
 
+const siteRoot = "https://najmaldeen-alt.github.io/funiyoon-directory-/";
+const publicFiles = [
+  ["homepage", "", "text/html"],
+  ["north-riyadh.html", "north-riyadh.html", "text/html"],
+  ["technician.html", "technician.html", "text/html"],
+  ["admin.html", "admin.html", "text/html"],
+  ["app.js", "app.js", "javascript"],
+  ["admin.js", "admin.js", "javascript"],
+  ["technician.js", "technician.js", "javascript"],
+  ["style.css", "style.css", "text/css"],
+  ["robots.txt", "robots.txt", "text/plain"],
+  ["sitemap.xml", "sitemap.xml", "xml"],
+  ["workers.json", "workers.json", "json"],
+  ["social-preview.svg", "images/social-preview.svg", "image/svg+xml"],
+  ["Google verification file", "google9e20f48fa4f1d78b.html", "text/html"],
+  ["README_AR.txt", "README_AR.txt", "text/plain"],
+  ["report-technician Edge source", "supabase/functions/report-technician/index.ts", ""],
+  ["delete-technician-report Edge source", "supabase/functions/delete-technician-report/index.ts", ""],
+  ["safe report deletion migration", "supabase/migrations/20261207220522_safe_report_photo_deletion.sql", ""],
+  ["orphan upload queue migration", "supabase/migrations/20261207220902_queue_orphan_report_uploads.sql", ""],
+  ["service role queue policy migration", "supabase/migrations/20261207221211_add_service_role_policy_to_report_photo_queue.sql", ""]
+];
+
+for (const [label, path, expectedType] of publicFiles) {
+  const response = await request("Published file " + label, siteRoot + path);
+  if (!response.ok) {
+    failures.push("Published file " + label + " returned HTTP " + response.status + ".");
+    continue;
+  }
+  const contentType = response.headers.get("content-type") || "";
+  if (expectedType && !contentType.toLowerCase().includes(expectedType)) {
+    failures.push("Published file " + label + " has unexpected Content-Type: " + contentType);
+  }
+  // Consume the response body so the smoke test also verifies that the file is retrievable.
+  await response.arrayBuffer();
+}
+
 async function request(label, target, options = {}) {
   const response = await fetch(target, options);
   console.log(label + ": HTTP " + response.status);
