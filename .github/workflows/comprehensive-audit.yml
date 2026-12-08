@@ -1,6 +1,8 @@
 name: Comprehensive repository audit
 
 on:
+  push:
+    branches: ["test/comprehensive-audit-dec-2026"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
