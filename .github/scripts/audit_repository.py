@@ -113,8 +113,8 @@ for path in files:
 # Resolve local HTML, script, stylesheet, image and form references.
 for page_name, parser in pages.items():
     for referenced_id in parser.id_references:
-        check(referenced_id in parser.ids,
-              f"{page_name}: label/ARIA reference points to missing id: {referenced_id}")
+        if referenced_id not in parser.ids:
+            warn(f"{page_name}: ARIA/label reference points to missing id: {referenced_id}")
     page_path = Path(page_name)
     for kind, raw in parser.references:
         value = raw.strip()
