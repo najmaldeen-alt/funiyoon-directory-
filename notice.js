@@ -7,6 +7,7 @@
   let textNode;
   let closeButton;
   let showing = false;
+  let currentItem = null;
 
   function buildDialog() {
     if (dialog) return;
@@ -24,7 +25,16 @@
     document.body.appendChild(dialog);
     textNode = dialog.querySelector("#userNoticeText");
     closeButton = dialog.querySelector("#userNoticeClose");
-    closeButton.addEventListener("click", () => dialog.close());
+    closeButton.addEventListener("click", () => {
+      const callback = currentItem?.onAcknowledge;
+      if (callback) {
+        Promise.resolve().then(callback).catch(error => {
+          showUserNotice(error?.message || "تعذر حفظ تأكيد قراءة الإشعار.", true);
+        });
+      }
+      dialog.close();
+    });
+    dialog.addEventListener("cancel", event => event.preventDefault());
     dialog.addEventListener("close", () => {
       showing = false;
       showNext();
@@ -35,20 +45,22 @@
     if (showing || !queue.length) return;
     buildDialog();
     const item = queue.shift();
+    currentItem = item;
     textNode.textContent = item.text;
     dialog.classList.toggle("is-error", item.isError);
-    dialog.querySelector("#userNoticeTitle").textContent = item.isError ? "تنبيه مهم" : "تم";
+    dialog.querySelector("#userNoticeTitle").textContent = item.title || (item.isError ? "تنبيه مهم" : "تم");
+    closeButton.textContent = item.buttonLabel || "حسنًا، فهمت";
     showing = true;
     if (!dialog.open) dialog.showModal();
     closeButton.focus();
   }
 
-  function showUserNotice(message, isError = false) {
+  function showUserNotice(message, isError = false, onAcknowledge = null, title = null, buttonLabel = null) {
     const text = String(message || "").trim();
     if (!text) return;
     const last = queue[queue.length - 1];
     if ((showing && textNode?.textContent === text) || last?.text === text) return;
-    queue.push({ text, isError: Boolean(isError) });
+    queue.push({ text, isError: Boolean(isError), onAcknowledge, title, buttonLabel });
     showNext();
   }
 
