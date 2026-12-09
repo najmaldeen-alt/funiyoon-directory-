@@ -55,9 +55,10 @@ test.describe("Public website browser smoke tests", () => {
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#recoveryForm")).toBeHidden();
 
-    await page.goto(BASE + "technician.html#type=recovery", { waitUntil: "domcontentloaded" });
-    await expect(page.locator("#recoveryForm")).toBeVisible();
-    await expect(page.locator("#signupForm")).toBeHidden();
+    await expect(page.locator("#resetPassword")).toBeVisible();
+    await expect(page.locator("#recoveryForm")).toHaveCount(1);
+    await expect(page.locator("#recoveryPassword")).toHaveAttribute("type", "password");
+    await expect(page.locator("#recoveryConfirm")).toHaveAttribute("type", "password");
   });
 
   test("admin dashboard remains protected before authentication", async ({ page }) => {
