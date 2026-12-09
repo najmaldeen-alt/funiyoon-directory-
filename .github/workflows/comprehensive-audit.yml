@@ -91,12 +91,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Install browser test runner
         run: |
           npm init -y
-          npm install --no-save @playwright/test@1.55.0
+          npm install --no-save @playwright/test@1.65.2
+          npm audit --audit-level=high
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
