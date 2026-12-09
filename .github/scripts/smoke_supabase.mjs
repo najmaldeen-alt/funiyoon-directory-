@@ -47,7 +47,22 @@ for (const [label, path, expectedType] of publicFiles) {
 }
 
 async function request(label, target, options = {}) {
-  const response = await fetch(target, options);
+  const method = String(options.method || "GET").toUpperCase();
+  const retryable = new Set([429, 500, 502, 503, 504]);
+  let response;
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    response = await fetch(target, options);
+    if (method !== "GET" || !retryable.has(response.status) || attempt === 3) break;
+
+    console.warn(
+      label + ": transient HTTP " + response.status +
+      "; retrying read-only request (" + (attempt + 1) + "/3)."
+    );
+    await response.arrayBuffer();
+    await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+  }
+
   console.log(label + ": HTTP " + response.status);
   return response;
 }
