@@ -17,7 +17,7 @@ test.describe("Public website browser smoke tests", () => {
     await expect(page.locator("#directory")).toBeVisible();
     await expect(page.locator("#categoryGrid .category")).toHaveCount(12);
     await expect(page.locator("#loading")).toBeHidden({ timeout: 20000 });
-    await expect(page.locator("#empty, #workers")).toBeVisible();
+    await expect(page.locator("#workers")).toBeVisible();
     expect(pageErrors, "Uncaught browser JavaScript errors").toEqual([]);
   });
 
