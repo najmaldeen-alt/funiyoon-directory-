@@ -135,7 +135,7 @@ The live database migration history contained 16 entries:
 | 20261207221211 | add_service_role_policy_to_report_photo_queue |
 | 20261208162724 | harden_technician_profile_public_read_and_atomic_unpublish |
 
-At capture time, the repository contained only the last four migration files. The first twelve entries above were not present as migration files in the repository. **Do not invent replacement migrations.** Recover the exact original SQL from a trusted source or keep this catalog inventory as reference only.
+At capture time, the repository contained only the last four migration files. The first twelve entries above were absent from Git. They were subsequently restored in PR #13 from the SQL text retained in `supabase_migrations.schema_migrations.statements`; the repository now contains all 16 recorded migrations. The restored files were compared against the recorded statement text and passed the comprehensive SQL parser. No migration was replayed on production. **Do not invent replacement migrations or replay historical files against the live database.**
 
 ## Operational discrepancy requiring separate investigation
 

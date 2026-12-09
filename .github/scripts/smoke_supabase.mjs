@@ -24,13 +24,27 @@ const publicFiles = [
   ["workers.json", "workers.json", "json"],
   ["social-preview.svg", "images/social-preview.svg", "image/svg+xml"],
   ["Google verification file", "google9e20f48fa4f1d78b.html", "text/html"],
-  ["README_AR.txt", "README_AR.txt", "text/plain"],
-  ["report-technician Edge source", "supabase/functions/report-technician/index.ts", ""],
-  ["delete-technician-report Edge source", "supabase/functions/delete-technician-report/index.ts", ""],
-  ["safe report deletion migration", "supabase/migrations/20261207220522_safe_report_photo_deletion.sql", ""],
-  ["orphan upload queue migration", "supabase/migrations/20261207220902_queue_orphan_report_uploads.sql", ""],
-  ["service role queue policy migration", "supabase/migrations/20261207221211_add_service_role_policy_to_report_photo_queue.sql", ""]
+  ["README_AR.txt", "README_AR.txt", "text/plain"]
 ];
+
+const internalFiles = [
+  ["report-technician Edge source", "supabase/functions/report-technician/index.ts"],
+  ["delete-technician-report Edge source", "supabase/functions/delete-technician-report/index.ts"],
+  ["schema reference", "supabase/SCHEMA_REFERENCE.md"],
+  ["migration recovery notes", "supabase/MIGRATION_RECOVERY.md"],
+  ["Pages workflow source", ".github/workflows/static.yml"],
+  ...fs.readdirSync("supabase/migrations")
+    .filter(name => name.endsWith(".sql"))
+    .map(name => ["migration " + name, "supabase/migrations/" + name])
+];
+
+for (const [label, path] of internalFiles) {
+  const response = await request("Non-public repository file " + label, siteRoot + path);
+  if (response.status !== 404) {
+    failures.push("Internal file " + label + " should not be public; expected HTTP 404, received HTTP " + response.status + ".");
+  }
+  await response.arrayBuffer();
+}
 
 for (const [label, path, expectedType] of publicFiles) {
   const response = await request("Published file " + label, siteRoot + path);
@@ -108,7 +122,7 @@ if (![401, 403].includes(atomicRpcResponse.status)) {
 const form = new FormData();
 form.set("profile_id", "not-a-uuid");
 form.set("reason", "not-allowed");
-const reportResponse = await request(url + "/functions/v1/report-technician", url + "/functions/v1/report-technician", {
+const reportResponse = await request("report-technician invalid payload", url + "/functions/v1/report-technician", {
   method: "POST",
   headers: { apikey: key, Origin: "https://najmaldeen-alt.github.io" },
   body: form
@@ -118,7 +132,7 @@ if (reportResponse.status !== 400) {
 }
 
 // The delete function must reject unauthenticated callers at the gateway.
-const deleteResponse = await request(url + "/functions/v1/delete-technician-report", url + "/functions/v1/delete-technician-report", {
+const deleteResponse = await request("delete-technician-report unauthenticated", url + "/functions/v1/delete-technician-report", {
   method: "POST",
   headers: { ...headers, Origin: "https://najmaldeen-alt.github.io", "Content-Type": "application/json" },
   body: JSON.stringify({ action: "list_pending" })

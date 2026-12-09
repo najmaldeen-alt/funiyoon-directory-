@@ -25,7 +25,7 @@ The reconstructed files preserve the SQL text stored for each migration, joined 
 
 1. These are historical migration sources for repository completeness and fresh-environment reproducibility. **Do not replay them against the already-migrated production database.**
 2. The recovery process used read-only queries against migration history. No migration was applied, rolled back, or marked as newly applied.
-3. The comprehensive audit parses every tracked SQL migration with PostgreSQL's SQL parser. Merge PR #13 only after that workflow succeeds and the recovered files are reviewed.
+3. After PR #13 was merged, the comprehensive audit successfully parsed all 16 migration files. The restored files were also compared against the SQL text recorded for each version in the live migration ledger.
 4. If a future schema-only baseline is needed, generate it separately and review it against this history. Do not replace historical migrations with a guessed baseline.
 5. Never run `supabase db reset --remote` against production. It is destructive.
 
