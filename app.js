@@ -527,7 +527,95 @@ async function compressReportImage(file) {
   if (!ALLOWED_REPORT_TYPES.includes(file.type)) {
     throw new Error("الصور المقبولة للبلاغ هي JPG وPNG وWEBP فقط.");
   }
-  if (!fi  $("reportForm")?.addEventListener("submit", async event => {
+  if (!file.size) {
+    throw new Error("ملف الصورة المختار فارغ.");
+  }
+  if (!(await verifyReportImageBytes(file))) {
+    throw new Error("تعذر قراءة الصورة؛ يرجى اختيار صورة JPG أو PNG أو WEBP صالحة.");
+  }
+
+  let bitmap = null;
+  let imgEl = null;
+  let objectUrl = "";
+
+  try {
+    let srcW = 0;
+    let srcH = 0;
+
+    if (typeof createImageBitmap === "function") {
+      bitmap = await createImageBitmap(file);
+      srcW = bitmap.width;
+      srcH = bitmap.height;
+    } else {
+      objectUrl = URL.createObjectURL(file);
+      imgEl = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("تعذر فتح الصورة للمعالجة."));
+        img.src = objectUrl;
+      });
+      srcW = imgEl.naturalWidth;
+      srcH = imgEl.naturalHeight;
+    }
+
+    if (!srcW || !srcH) {
+      throw new Error("أبعاد الصورة غير صالحة.");
+    }
+
+    const maxSides = [1920, 1600, 1280, 960, 720];
+    const qualities = [0.84, 0.72, 0.58, 0.45];
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("المتصفح لا يدعم معالجة الصور.");
+
+    try {
+      const targetFormats = file.type === "image/png"
+        ? ["image/png", "image/webp", "image/jpeg"]
+        : [file.type];
+
+      for (const maxSide of maxSides) {
+        const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
+        const w = Math.max(1, Math.round(srcW * scale));
+        const h = Math.max(1, Math.round(srcH * scale));
+        canvas.width = w;
+        canvas.height = h;
+
+        for (const outType of targetFormats) {
+          ctx.clearRect(0, 0, w, h);
+          if (outType === "image/jpeg") {
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, w, h);
+          }
+          ctx.drawImage(bitmap || imgEl, 0, 0, w, h);
+
+          const qList = outType === "image/png" ? [undefined] : qualities;
+          for (const q of qList) {
+            const blob = await canvasToBlob(canvas, outType, q);
+            if (!blob || blob.type !== outType) continue;
+            if (blob.size > 0 && blob.size < MAX_REPORT_IMAGE_BYTES) {
+              const ext = outType === "image/png" ? "png" : outType === "image/webp" ? "webp" : "jpg";
+              const baseName = (file.name || "evidence").replace(/\.[^.]+$/, "");
+              return new File([blob], `${baseName}.${ext}`, {
+                type: outType,
+                lastModified: Date.now()
+              });
+            }
+          }
+        }
+      }
+
+      throw new Error("تعذر ضغط الصورة إلى أقل من 5 ميجابايت. يرجى اختيار صورة أصغر حجمًا أو بدقة أقل.");
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  } finally {
+    bitmap?.close?.();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
+  $("reportForm")?.addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
     const button = form.querySelector('button[type="submit"]');
