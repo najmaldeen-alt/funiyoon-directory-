@@ -40,7 +40,7 @@ test.describe("Public website browser smoke tests", () => {
     await page.locator("#menuBtn").click();
     await expect(page.locator("#menuBtn")).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator("#nav")).toHaveClass(/open/);
-    await page.locator('#nav a[href="technician.html"]').click();
+    await page.locator('#nav a[href="#about"]').click();
     await expect(page.locator("#menuBtn")).toHaveAttribute("aria-expanded", "false");
   });
 
@@ -55,7 +55,7 @@ test.describe("Public website browser smoke tests", () => {
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#recoveryForm")).toBeHidden();
 
-    await page.goto(BASE + "technician.html#access_token=browser-test&type=recovery", { waitUntil: "domcontentloaded" });
+    await page.goto(BASE + "technician.html#type=recovery", { waitUntil: "domcontentloaded" });
     await expect(page.locator("#recoveryForm")).toBeVisible();
     await expect(page.locator("#signupForm")).toBeHidden();
   });
