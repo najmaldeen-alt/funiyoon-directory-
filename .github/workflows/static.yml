@@ -31,14 +31,26 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Prepare public website artifact
+        run: |
+          mkdir -p _site
+          cp index.html technician.html admin.html north-riyadh.html \
+             app.js admin.js technician.js notice.js style.css \
+             workers.json robots.txt sitemap.xml \
+             google9e20f48fa4f1d78b.html README_AR.txt .nojekyll _site/
+          cp -R images _site/images
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
           # Unique per run attempt: prevents duplicate github-pages artifacts on reruns.
           name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
-          path: '.'
+          path: './_site'
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
