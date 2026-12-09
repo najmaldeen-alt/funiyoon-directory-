@@ -55,6 +55,7 @@ test.describe("Public website browser smoke tests", () => {
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#recoveryForm")).toBeHidden();
 
+    await page.locator("#showLogin").click();
     await expect(page.locator("#resetPassword")).toBeVisible();
     await expect(page.locator("#recoveryForm")).toHaveCount(1);
     await expect(page.locator("#recoveryPassword")).toHaveAttribute("type", "password");
