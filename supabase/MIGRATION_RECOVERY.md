@@ -2,7 +2,9 @@
 
 ## Live migration history
 
-The production database currently records 16 applied migrations. The repository now tracks the new hardening migration and the three report-photo cleanup migrations, but the following 12 original SQL files are not present in Git:
+The production database records 16 applied migrations. The repository previously contained only the last four migration files.
+
+**Recovery completed from the live migration ledger:** the table `supabase_migrations.schema_migrations` contains the recorded SQL text in its `statements` array, in addition to version and name metadata. The twelve missing files have been reconstructed from those recorded SQL statements in PR #13:
 
 - `20261206084108_technician_accounts_and_profiles.sql`
 - `20261206084123_technician_profile_owner_access.sql`
@@ -17,15 +19,14 @@ The production database currently records 16 applied migrations. The repository 
 - `20261207094238_restore_scoped_technician_profile_and_notification_updates.sql`
 - `20261207151913_website_access_and_submission_hardening.sql`
 
-## Important
+The reconstructed files preserve the SQL text stored for each migration, joined in recorded statement order. The ledger stores executed statement text, not necessarily the byte-for-byte original source-file whitespace or comments.
 
-The migration history table stores version/name metadata, not the original SQL text. These files cannot be reconstructed faithfully from their names or from the final schema. Do not create guessed files and do not mark these versions reverted/applied to hide the discrepancy.
+## Safety and validation
 
-## Safe recovery path
-
-1. Recover the exact original SQL from the authoring workspace, backup, or original source-control export.
-2. Compare each recovered file against the live schema, policies, triggers, functions, indexes, and grants before committing it.
-3. If exact originals cannot be recovered, take a reviewed schema-only baseline snapshot from the live database using the current Supabase CLI `supabase db dump --remote` / `supabase db pull --remote` workflow in a controlled local environment. Verify the output and the migration-history alignment before any `db push`.
-4. Never run `db reset --remote` against production. It is destructive.
+1. These are historical migration sources for repository completeness and fresh-environment reproducibility. **Do not replay them against the already-migrated production database.**
+2. The recovery process used read-only queries against migration history. No migration was applied, rolled back, or marked as newly applied.
+3. The comprehensive audit parses every tracked SQL migration with PostgreSQL's SQL parser. Merge PR #13 only after that workflow succeeds and the recovered files are reviewed.
+4. If a future schema-only baseline is needed, generate it separately and review it against this history. Do not replace historical migrations with a guessed baseline.
+5. Never run `supabase db reset --remote` against production. It is destructive.
 
 Reference: https://supabase.com/docs/guides/deployment/database-migrations
