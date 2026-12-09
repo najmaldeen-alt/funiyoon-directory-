@@ -96,7 +96,7 @@ jobs:
       - name: Install browser test runner
         run: |
           npm init -y
-          npm install --no-save @playwright/test@1.65.2
+          npm install --save-dev @playwright/test@1.65.2
           npm audit --audit-level=high
 
       - name: Install Chromium
