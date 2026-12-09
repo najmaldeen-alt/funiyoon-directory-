@@ -43,9 +43,10 @@ jobs:
 
       - name: Verify public artifact contents
         run: |
-          for file in index.html technician.html admin.html north-riyadh.html app.js admin.js technician.js notice.js style.css workers.json robots.txt sitemap.xml google9e20f48fa4f1d78b.html README_AR.txt .nojekyll; do
+          for file in index.html technician.html admin.html north-riyadh.html app.js admin.js technician.js notice.js style.css workers.json robots.txt sitemap.xml google9e20f48fa4f1d78b.html README_AR.txt; do
             test -s "_site/$file"
           done
+          test -f _site/.nojekyll
           test -s _site/images/social-preview.svg
           test ! -e _site/supabase
           test ! -e _site/.github
