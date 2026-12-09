@@ -558,9 +558,7 @@ async function compressReportImage(file) {
       srcH = imgEl.naturalHeight;
     }
 
-    if (!srcW || !srcH) {
-      throw new Error("أبعاد الصورة غير صالحة.");
-    }
+    if (!srcW || !srcH) throw new Error("أبعاد الصورة غير صالحة.");
 
     const maxSides = [1920, 1600, 1280, 960, 720];
     const qualities = [0.84, 0.72, 0.58, 0.45];
@@ -614,6 +612,40 @@ async function compressReportImage(file) {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 }
+
+/* تشغيل الموقع */
+async function startApp() {
+  setupCategories();
+  applyUrlFilters();
+
+  $("searchForm")?.addEventListener("submit", event => {
+    event.preventDefault();
+    render();
+    $("directory")?.scrollIntoView({ behavior: "smooth" });
+  });
+
+  $("q")?.addEventListener("input", render);
+  $("area")?.addEventListener("input", render);
+  $("resetSearchBtn")?.addEventListener("click", resetFilters);
+
+  $("cat")?.addEventListener("change", event => {
+    multiCats = [];
+    chosen = event.target.value || "";
+    syncCategoryButtons(chosen);
+    render();
+  });
+
+  const reportDialog = $("reportDialog");
+  $("closeReport")?.addEventListener("click", () => reportDialog?.close());
+  reportDialog?.addEventListener("click", event => {
+    if (event.target === reportDialog) reportDialog.close();
+  });
+
+  const galleryDialog = $("galleryDialog");
+  $("closeGallery")?.addEventListener("click", () => galleryDialog?.close());
+  galleryDialog?.addEventListener("click", event => {
+    if (event.target === galleryDialog) galleryDialog.close();
+  });
 
   $("reportForm")?.addEventListener("submit", async event => {
     event.preventDefault();
