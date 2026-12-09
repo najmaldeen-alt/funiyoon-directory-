@@ -553,7 +553,6 @@ async function compressReportImage(file) {
       }
 
       $("reportStatus").textContent = "جارٍ إرسال البلاغ...";
-
       const response = await fetch(SUPABASE_URL + "/functions/v1/report-technician", {
         method: "POST",
         headers: { "apikey": SUPABASE_ANON_KEY },
@@ -571,112 +570,6 @@ async function compressReportImage(file) {
       $("reportStatus").textContent = "شكرًا لك، تم استلام البلاغ وسيتم مراجعته.";
       form.reset();
       setTimeout(() => $("reportDialog")?.close(), 1200);
-    } catch (error) {
-      $("reportStatus").textContent = error.message || "تعذر إرسال البلاغ.";
-    } finally {
-      button.disabled = false;
-    }
-  });w, h);
-
-          const qList = outType === "image/png" ? [undefined] : qualities;
-          for (const q of qList) {
-            const blob = await canvasToBlob(canvas, outType, q);
-            if (!blob || blob.type !== outType) continue;
-            if (blob.size > 0 && blob.size < MAX_REPORT_IMAGE_BYTES) {
-              const ext = outType === "image/png" ? "png" : outType === "image/webp" ? "webp" : "jpg";
-              const baseName = (file.name || "evidence").replace(/\.[^.]+$/, "");
-              return new File([blob], `${baseName}.${ext}`, {
-                type: outType,
-                lastModified: Date.now()
-              });
-            }
-          }
-        }
-      }
-
-      throw new Error("تعذر ضغط الصورة إلى أقل من 5 ميجابايت. يرجى اختيار صورة أصغر حجمًا أو بدقة أقل.");
-    } finally {
-      canvas.width = 0;
-      canvas.height = 0;
-    }
-  } finally {
-    bitmap?.close?.();
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-  }
-}
-
-/* تشغيل الموقع */
-async function startApp() {
-  setupCategories();
-  applyUrlFilters();
-
-  $("searchForm")?.addEventListener("submit", event => {
-    event.preventDefault();
-    render();
-    $("directory")?.scrollIntoView({ behavior: "smooth" });
-  });
-
-  $("q")?.addEventListener("input", render);
-  $("area")?.addEventListener("input", render);
-  $("resetSearchBtn")?.addEventListener("click", resetFilters);
-
-  $("cat")?.addEventListener("change", event => {
-    multiCats = [];
-    chosen = event.target.value || "";
-    syncCategoryButtons(chosen);
-    render();
-  });
-
-  const reportDialog = $("reportDialog");
-  $("closeReport")?.addEventListener("click", () => reportDialog?.close());
-  reportDialog?.addEventListener("click", event => {
-    if (event.target === reportDialog) reportDialog.close();
-  });
-
-  const galleryDialog = $("galleryDialog");
-  $("closeGallery")?.addEventListener("click", () => galleryDialog?.close());
-  galleryDialog?.addEventListener("click", event => {
-    if (event.target === galleryDialog) galleryDialog.close();
-  });
-
-  $("reportForm")?.addEventListener("submit", async event => {
-    event.preventDefault();
-    const button = event.currentTarget.querySelector('button[type="submit"]');
-    button.disabled = true;
-    $("reportStatus").textContent = "جارٍ إرسال البلاغ...";
-
-    try {
-      const evidence = $("reportEvidence")?.files?.[0] || null;
-      if (evidence) {
-        if (!["image/jpeg", "image/png", "image/webp"].includes(evidence.type)) throw new Error("الصور المقبولة JPG وPNG وWEBP فقط.");
-        if (evidence.size > 5 * 1024 * 1024) throw new Error("يجب ألا يتجاوز حجم الصورة 5 ميجابايت.");
-      }
-
-      const payload = new FormData();
-      payload.append("profile_id", $("reportProfileId").value);
-      payload.append("reason", $("reportReason").value);
-      payload.append("details", $("reportDetails").value.trim());
-      payload.append("reporter_contact", $("reportContact").value.trim());
-      payload.append("website", $("reportWebsite").value);
-      if (evidence) payload.append("evidence", evidence, evidence.name);
-
-      const response = await fetch(SUPABASE_URL + "/functions/v1/report-technician", {
-        method: "POST",
-        headers: { "apikey": SUPABASE_ANON_KEY },
-        body: payload
-      });
-
-      const result = await response.json().catch(() => ({}));
-      if (response.status === 429) {
-        throw new Error("تم تجاوز الحد المسموح للبلاغات حاليًا، يرجى المحاولة لاحقًا.");
-      }
-      if (!response.ok) {
-        throw new Error(result.error || "تعذر إرسال البلاغ حاليًا.");
-      }
-
-      $("reportStatus").textContent = "شكرًا لك، تم استلام البلاغ وسيتم مراجعته.";
-      event.currentTarget.reset();
-      setTimeout(() => reportDialog?.close(), 1200);
     } catch (error) {
       $("reportStatus").textContent = error.message || "تعذر إرسال البلاغ.";
     } finally {
