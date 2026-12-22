@@ -27,12 +27,12 @@ jobs:
           cp index.html technician.html admin.html north-riyadh.html \
              app.js admin.js technician.js notice.js style.css \
              workers.json robots.txt sitemap.xml \
-             google9e20f48fa4f1d78b.html README_AR.txt .nojekyll _site/
+             google9e20f48fa4f1d78b.html README_AR.txt .nojekyll electricity.html plumbing.html air-conditioning.html carpentry.html painting.html metalwork.html appliance-repair.html cleaning.html furniture-moving.html construction-renovation.html curtains-decor.html other-services.html _site/
           cp -R images _site/images
 
       - name: Verify public artifact contents
         run: |
-          for file in index.html technician.html admin.html north-riyadh.html app.js admin.js technician.js notice.js style.css workers.json robots.txt sitemap.xml google9e20f48fa4f1d78b.html README_AR.txt; do
+          for file in index.html technician.html admin.html north-riyadh.html app.js admin.js technician.js notice.js style.css workers.json robots.txt sitemap.xml google9e20f48fa4f1d78b.html README_AR.txt electricity.html plumbing.html air-conditioning.html carpentry.html painting.html metalwork.html appliance-repair.html cleaning.html furniture-moving.html construction-renovation.html curtains-decor.html other-services.html; do
             test -s "_site/$file"
           done
           test -f _site/.nojekyll
