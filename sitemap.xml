@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://najmaldeen-alt.github.io/funiyoon-directory-/</loc>
-    <lastmod>2026-12-09</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>1.0</priority>
-  </url>
+  <url><loc>https://najmaldeen-alt.github.io/funiyoon-directory-/</loc><lastmod>2026-12-22</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://najmaldeen-alt.github.io/funiyoon-directory-/electricity.html</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://najmaldeen-alt.github.io/funiyoon-directory-/plumbing.html</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://najmaldeen-alt.github.io/funiyoon-directory-/air-conditioning.html</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://najmaldeen-alt.github.io/funiyoon-directory-/carpentry.html</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://najmaldeen-alt.github.io/funiyoon-directory-/painting.html</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://najmaldeen-alt.github.io/funiyoon-directory-/metalwork.html</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://najmaldeen-alt.github.io/funiyoon-directory-/appliance-repair.html</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://najmaldeen-alt.github.io/funiyoon-directory-/cleaning.html</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://najmaldeen-alt.github.io/funiyoon-directory-/furniture-moving.html</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://najmaldeen-alt.github.io/funiyoon-directory-/construction-renovation.html</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://najmaldeen-alt.github.io/funiyoon-directory-/curtains-decor.html</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://najmaldeen-alt.github.io/funiyoon-directory-/other-services.html</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://najmaldeen-alt.github.io/funiyoon-directory-/north-riyadh.html</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
 </urlset>
